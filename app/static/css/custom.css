@@ -1,0 +1,46 @@
+/* Custom Transitions and Visual Enhancements for Edo Compliance Copilot */
+
+/* Modern fade entering transitions */
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.animate-fade-in {
+    animation: fadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Base scroll modifications */
+.custom-scroll::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+.custom-scroll::-webkit-scrollbar-track {
+    background: #f8fafc; /* slate-100 */
+}
+
+.custom-scroll::-webkit-scrollbar-thumb {
+    background: #cbd5e1; /* slate-300 */
+    border-radius: 4px;
+}
+
+.custom-scroll::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8; /* slate-400 */
+}
+
+/* Floating shadow layers */
+.shadow-lux {
+    box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.05), 0 2px 8px -1px rgba(15, 23, 42, 0.03);
+}
+
+.glass-accent {
+    background: rgba(255, 255, 255, 0.8);
+    backdrop-filter: blur(8px);
+}

@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+
+{% block title %}Pricing Plans | Nigeria Data Protection Compliance Report/Certificate Generator{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <!-- Header banner -->
+    <div class="text-center max-w-2xl mx-auto mb-12">
+        <h1 class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">Flexible, Compliant Pricing Plans</h1>
+        <p class="text-sm text-slate-500 mt-3">Choose the audit throughput package that perfectly matches your organization's compliance oversight workload in Nigeria.</p>
+    </div>
+
+    <!-- Pricing matrices bento cards -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-8 items-start mb-16">
+        <!-- Startup Tier (Free) -->
+        <div class="bg-white rounded-2xl p-8 border border-slate-200 shadow-sm relative flex flex-col justify-between h-full">
+            <div>
+                <h3 class="text-lg font-bold text-slate-900">Startup Tier</h3>
+                <p class="text-xs text-slate-500 mt-1">For independent compliance officers and small NGOs.</p>
+                
+                <div class="my-6">
+                    <span class="text-4xl font-extrabold text-slate-900">₦0</span>
+                    <span class="text-sm text-slate-400 font-mono">/ Month</span>
+                </div>
+                
+                <hr class="border-slate-100 my-6">
+                
+                <ul class="space-y-3.5 text-xs text-slate-600 mb-8">
+                    <li class="flex items-center space-x-2">
+                        <span class="text-emerald-500">✔</span>
+                        <span>Ingest <b>3 Policy Documents</b> total</span>
+                    </li>
+                    <li class="flex items-center space-x-2">
+                        <span class="text-emerald-500">✔</span>
+                        <span>NDPA 2023 & NDPR 2019 checks</span>
+                    </li>
+                    <li class="flex items-center space-x-2">
+                        <span class="text-emerald-500">✔</span>
+                        <span>1 active AI Consultation Conversation</span>
+                    </li>
+                    <li class="flex items-center space-x-2 text-slate-400 line-through">
+                        <span>✖</span>
+                        <span>Edo State Digital Policy checks</span>
+                    </li>
+                    <li class="flex items-center space-x-2 text-slate-400 line-through">
+                        <span>✖</span>
+                        <span>Download Boardroom PDF Audits</span>
+                    </li>
+                </ul>
+            </div>
+            
+            <a href="{{ url_for('auth.register') }}" class="w-full text-center text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 py-3 rounded-lg transition">
+                Sign Up for Free
+            </a>
+        </div>
+
+        <!-- Corporate Slate Tier (Most popular) -->
+        <div class="bg-white rounded-2xl p-8 border-2 border-emerald-500 shadow-md relative flex flex-col justify-between h-full transform md:-translate-y-2">
+            <span class="absolute top-0 right-1/2 translate-x-1/2 -translate-y-1/2 bg-emerald-500 text-slate-950 text-[10px] uppercase font-bold px-3 py-1 rounded-full tracking-wider shadow">Most Popular</span>
+            <div>
+                <h3 class="text-lg font-bold text-slate-900">Corporate Standard</h3>
+                <p class="text-xs text-slate-500 mt-1">For medium enterprises, universities, and public institutions.</p>
+                
+                <div class="my-6">
+                    <span class="text-4xl font-extrabold text-slate-900">₦120,000</span>
+                    <span class="text-sm text-slate-400 font-mono">/ Month</span>
+                </div>
+                
+                <hr class="border-slate-100 my-6">
+                
+                <ul class="space-y-3.5 text-xs text-slate-600 mb-8">
+                    <li class="flex items-center space-x-2">
+                        <span class="text-emerald-500">✔</span>
+                        <span>Ingest <b>Unlimited Policy Documents</b></span>
+                    </li>
+                    <li class="flex items-center space-x-2">
+                        <span class="text-emerald-500">✔</span>
+                        <span>Full suite checks (inc. Edo Digital Policy)</span>
+                    </li>
+                    <li class="flex items-center space-x-2">
+                        <span class="text-emerald-500">✔</span>
+                        <span>Unlimited Conversation threads</span>
+                    </li>
+                    <li class="flex items-center space-x-2">
+                        <span class="text-emerald-500">✔</span>
+                        <span>PDF ReportLab Audit Exports</span>
+                    </li>
+                    <li class="flex items-center space-x-2">
+                        <span class="text-emerald-500">✔</span>
+                        <span>Dedicated GPT-4o RAG embeddings</span>
+                    </li>
+                </ul>
+            </div>
+            
+            <a href="{{ url_for('auth.register') }}" class="w-full text-center text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 py-3 rounded-lg shadow transition">
+                Deploy Corporate Tier
+            </a>
+        </div>
+
+        <!-- Enterprise Governance Plan -->
+        <div class="bg-white rounded-2xl p-8 border border-slate-200 shadow-sm relative flex flex-col justify-between h-full">
+            <div>
+                <h3 class="text-lg font-bold text-slate-900">State Governance</h3>
+                <p class="text-xs text-slate-500 mt-1">For state ministries, parastatals, and banks.</p>
+                
+                <div class="my-6">
+                    <span class="text-4xl font-extrabold text-slate-900">Custom</span>
+                    <span class="text-sm text-slate-400 font-mono"> Quote</span>
+                </div>
+                
+                <hr class="border-slate-100 my-6">
+                
+                <ul class="space-y-3.5 text-xs text-slate-600 mb-8">
+                    <li class="flex items-center space-x-2">
+                        <span class="text-emerald-500">✔</span>
+                        <span>Everything in Corporate Plan plus:</span>
+                    </li>
+                    <li class="flex items-center space-x-2">
+                        <span class="text-emerald-500">✔</span>
+                        <span>Multi-tenant administrative controls</span>
+                    </li>
+                    <li class="flex items-center space-x-2">
+                        <span class="text-emerald-500">✔</span>
+                        <span>SLA customer support and legal help</span>
+                    </li>
+                    <li class="flex items-center space-x-2">
+                        <span class="text-emerald-500">✔</span>
+                        <span>Custom model fine-tuning targets</span>
+                    </li>
+                    <li class="flex items-center space-x-2">
+                        <span class="text-emerald-500">✔</span>
+                        <span>On-Premise Chroma/PostgreSQL setups</span>
+                    </li>
+                </ul>
+            </div>
+            
+            <a href="mailto:bevbaruese@gmail.com?subject=Nigeria Data Protection Compliance Report/Certificate Generator State Inquiry" class="w-full text-center text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white py-3 rounded-lg transition">
+                Consult State Planners
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}

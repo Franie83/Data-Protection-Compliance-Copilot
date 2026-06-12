@@ -1,0 +1,6 @@
+{
+  "name": "Edo Compliance Copilot",
+  "description": "An AI-powered compliance gap analysis platform for Nigerian organizations, comparing workflows with the Edo State Digital Policy, Nigeria Data Protection Act (NDPA) 2023, and NDPR 2019.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

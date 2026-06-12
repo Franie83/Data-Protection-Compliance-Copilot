@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+
+{% block title %}Audit Scorecard Report | Nigeria Data Protection Compliance Report/Certificate Generator{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    
+    <!-- Header with direct actions -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between space-y-4 sm:space-y-0 mb-8 pb-5 border-b border-slate-200">
+        <div>
+            <a href="{{ url_for('analysis.form') }}" class="text-xs text-slate-500 hover:text-slate-700 font-semibold uppercase tracking-wider transition">
+                &larr; Return to Audit Desk
+            </a>
+            <h1 class="text-3xl font-extrabold text-slate-900 tracking-tight mt-1">Audit Scorecard Report</h1>
+            <p class="text-sm text-slate-500 mt-1">Interactive overview of compliance checkpoints matching Nigerian legal regimes.</p>
+        </div>
+
+        {% if analysis.status == 'completed' %}
+            <div class="flex items-center space-x-3 w-full sm:w-auto">
+                <a href="{{ url_for('analysis.export_pdf', analysis_id=analysis.id) }}" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-5 py-3.5 rounded-lg shadow-md hover:shadow-indigo-500/10 transition uppercase tracking-wider flex items-center space-x-2">
+                    <span>📥 Export Boardroom PDF</span>
+                </a>
+            </div>
+        {% endif %}
+    </div>
+
+    <!-- Rating dashboard banner grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-10">
+        <!-- Scale Gauge Card -->
+        <div class="lg:col-span-1 bg-gradient-to-br from-indigo-950 to-slate-950 text-white p-8 rounded-2xl border border-slate-800 shadow shadow-slate-900 flex flex-col justify-between">
+            <div>
+                <span class="text-[10px] font-mono uppercase bg-indigo-500/10 text-indigo-300 border border-indigo-500/20 px-2 py-0.5 rounded">Composite Rating</span>
+                <div class="my-6 text-center">
+                    <span class="text-6xl sm:text-7xl font-extrabold text-emerald-400 font-mono">{{ analysis.overall_score }}%</span>
+                    <p class="text-xs text-slate-400 mt-2 uppercase tracking-widest">Alignment Score</p>
+                </div>
+            </div>
+            <div class="bg-slate-900/60 p-4 rounded-xl border border-slate-800 text-xs text-slate-300 leading-relaxed">
+                Rating scale evaluates general omissions in Privacy notices, DPO mappings, consent guidelines, and cloud localization targets.
+            </div>
+        </div>
+
+        <!-- Audit metadata overview -->
+        <div class="lg:col-span-2 bg-white border border-slate-200 p-8 rounded-2xl shadow-sm space-y-4">
+            <h3 class="text-md font-bold text-slate-900 pb-3 border-b border-slate-100 uppercase tracking-widest text-xs text-slate-500">Audit Profile metadata</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 text-xs">
+                <div>
+                    <p class="font-bold text-slate-400 uppercase tracking-wider">Associated Organization</p>
+                    <p class="text-sm text-slate-700 font-medium mt-1">{{ current_user.organization_name or current_user.full_name }}</p>
+                </div>
+                <div>
+                    <p class="font-bold text-slate-400 uppercase tracking-wider">Assessment Framework</p>
+                    {% set frameworks_mapped = {
+                        "edo_digital": "Edo State Digital Policy Framework",
+                        "ndpa_2023": "Nigeria Data Protection Act (NDPA) 2023",
+                        "ndpr_2019": "Nigeria Data Protection Regulation (NDPR) 2019"
+                    } %}
+                    <p class="text-sm text-slate-700 font-medium mt-1">{{ frameworks_mapped.get(analysis.framework, analysis.framework) }}</p>
+                </div>
+                <div>
+                    <p class="font-bold text-slate-400 uppercase tracking-wider">Ingested Policy File</p>
+                    <p class="text-sm text-slate-700 font-medium mt-1">{{ analysis.document.filename }}</p>
+                </div>
+                <div>
+                    <p class="font-bold text-slate-400 uppercase tracking-wider">Execution Date Stamp</p>
+                    <p class="text-sm text-slate-700 font-medium mt-1">{{ analysis.created_at.strftime('%B %d, %Y (%H:%M)') }}</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Detailed Finding loops cards -->
+    <div class="mb-16">
+        <h3 class="text-lg font-bold text-slate-900 mb-6 flex items-center justify-between">
+            <span>Detailed Checkpoints Gap Database</span>
+            <span class="text-xs bg-slate-100 text-slate-600 px-3 py-1 rounded-full font-mono font-medium">{{ analysis.report_json|length }} Identified gaps</span>
+        </h3>
+
+        {% if analysis.report_json %}
+            <div class="space-y-6">
+                {% for finding in analysis.report_json %}
+                    <!-- Render dynamic finding details -->
+                    {% set prio = finding.get('priority', 'Medium') %}
+                    {% set bg_tag = 'bg-blue-50 border-blue-200 text-blue-700' %}
+                    {% if prio|lower == 'critical' %}
+                        {% set bg_tag = 'bg-rose-50 border-rose-200 text-rose-700' %}
+                    {% elif prio|lower == 'high' %}
+                        {% set bg_tag = 'bg-amber-50 border-amber-200 text-amber-700' %}
+                    {% elif prio|lower == 'low' %}
+                        {% set bg_tag = 'bg-emerald-50 border-emerald-200 text-emerald-700' %}
+                    {% endif %}
+
+                    <div class="bg-white border border-slate-200 hover:border-slate-300 rounded-2xl shadow-sm overflow-hidden transition">
+                        <!-- Card header bar -->
+                        <div class="bg-slate-50 px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between space-y-2 sm:space-y-0 text-sm">
+                            <h4 class="font-bold text-slate-900">Gap: {{ finding.get('gap', 'Compliance delta') }}</h4>
+                            <span class="inline-block text-[10px] uppercase font-bold font-mono px-3 py-1 rounded border {{ bg_tag }} tracking-wider text-center max-w-[120px] self-start sm:self-auto">
+                                {{ prio }} Risk
+                            </span>
+                        </div>
+
+                        <!-- Card interior block -->
+                        <div class="px-6 py-6 divide-y divide-slate-100 text-xs">
+                            <div class="py-3 grid grid-cols-1 sm:grid-cols-4 gap-4">
+                                <span class="font-bold text-slate-400 uppercase tracking-widest font-mono">Reference legal rule:</span>
+                                <span class="sm:col-span-3 text-slate-700 font-medium leading-relaxed">{{ finding.get('requirement', '') }}</span>
+                            </div>
+                            <div class="py-3 grid grid-cols-1 sm:grid-cols-4 gap-4">
+                                <span class="font-bold text-slate-400 uppercase tracking-widest font-mono">Current Policy status:</span>
+                                <span class="sm:col-span-3 text-slate-600 leading-relaxed">{{ finding.get('current_state', '') }}</span>
+                            </div>
+                            <div class="py-3 grid grid-cols-1 sm:grid-cols-4 gap-4">
+                                <span class="font-bold text-slate-400 uppercase tracking-widest font-mono">Identified omissions:</span>
+                                <span class="sm:col-span-3 text-rose-600 leading-relaxed font-semibold">{{ finding.get('missing', '') }}</span>
+                            </div>
+                            <div class="py-3 grid grid-cols-1 sm:grid-cols-4 gap-4">
+                                <span class="font-bold text-emerald-700 uppercase tracking-widest font-mono">Action recommendation:</span>
+                                <span class="sm:col-span-3 text-emerald-800 bg-emerald-50/50 p-4 rounded-xl border border-emerald-100/35 leading-relaxed font-medium">
+                                    {{ finding.get('action', '') }}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <!-- Blank placeholder card -->
+            <div class="bg-white border border-slate-200 text-center py-20 rounded-2xl flex flex-col items-center justify-center">
+                <span class="text-5xl mb-4">🙌</span>
+                <h4 class="text-lg font-bold text-slate-700">Perfect compliance score!</h4>
+                <p class="text-xs text-slate-400 mt-1">No gap omissions discovered. Your uploaded policy matches target requirements perfectly.</p>
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

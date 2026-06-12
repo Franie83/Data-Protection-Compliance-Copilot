@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+
+{% block title %}AI Gap Auditing | Nigeria Data Protection Compliance Report/Certificate Generator{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="mb-8">
+        <h1 class="text-3xl font-extrabold text-slate-900 tracking-tight">AI Compliance Gap Analysis</h1>
+        <p class="text-sm text-slate-500 mt-1">Cross-check selected organization policies against Nigerian legal frameworks to pinpoint legal omissions and risk metrics.</p>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        
+        <!-- Run Gap Analysis Panel form card -->
+        <div class="lg:col-span-1">
+            <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm sticky top-24">
+                <h3 class="text-md font-bold text-slate-900 mb-4 pb-3 border-b border-slate-100">Initiate Compliance Check</h3>
+                
+                {% if documents %}
+                    <form action="{{ url_for('analysis.run_analysis') }}" method="POST" class="space-y-6">
+                        <!-- Select Document -->
+                        <div>
+                            <label for="document_id" class="block text-xs font-semibold text-slate-700 uppercase mb-2">Select Ingested Policy</label>
+                            <select name="document_id" id="document_id" required class="w-full text-xs px-3 py-3 rounded-lg border border-slate-300 focus:border-emerald-500 focus:outline-none bg-white font-medium text-slate-700">
+                                {% for doc in documents %}
+                                    <option value="{{ doc.id }}">{{ doc.filename }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <!-- Select Target Framework -->
+                        <div>
+                            <label for="framework" class="block text-xs font-semibold text-slate-700 uppercase mb-2">Target Legal Framework</label>
+                            <select name="framework" id="framework" required class="w-full text-xs px-3 py-3 rounded-lg border border-slate-300 focus:border-emerald-500 focus:outline-none bg-white font-medium text-slate-700">
+                                <option value="edo_digital">Edo State Digital Policy</option>
+                                <option value="ndpa_2023">Nigeria Data Protection Act (NDPA) 2023</option>
+                                <option value="ndpr_2019">Nigeria Data Protection Regulation (NDPR) 2019</option>
+                            </select>
+                        </div>
+
+                        <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold py-3.5 rounded-lg shadow-md transition uppercase tracking-wide cursor-pointer">
+                            Trigger Intelligent Audit
+                        </button>
+                    </form>
+                {% else %}
+                    <!-- If no documents are uploaded, block formulation -->
+                    <div class="text-center py-10">
+                        <span class="text-3xl block mb-3">📁</span>
+                        <h4 class="text-sm font-bold text-slate-800">No Processed Policies Detected</h4>
+                        <p class="text-xs text-slate-400 mt-1 mb-5">You must first upload your organization guidelines in the document compartment.</p>
+                        <a href="{{ url_for('upload.index') }}" class="inline-block bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-4 py-2.5 rounded shadow transition">
+                            Upload Documents
+                        </a>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Historical score cards list boards -->
+        <div class="lg:col-span-2">
+            <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm min-h-[400px]">
+                <h3 class="text-md font-bold text-slate-900 mb-6 pb-3 border-b border-slate-100">Historical Gap Analysis Audits</h3>
+
+                {% if analyses %}
+                    <div class="space-y-4">
+                        {% for audit in analyses %}
+                            <div class="border border-slate-150 rounded-xl p-5 hover:border-slate-300 transition flex flex-col sm:flex-row items-stretch sm:items-center justify-between space-y-4 sm:space-y-0 text-sm">
+                                <div class="flex items-start space-x-4 max-w-md">
+                                    <!-- Overall compliance rating meter -->
+                                    <div class="h-14 w-14 bg-blue-50 border border-blue-100 rounded-xl flex flex-col items-center justify-center font-bold text-lg text-blue-700 font-mono">
+                                        <span>{{ audit.overall_score }}%</span>
+                                        <span class="text-[8px] text-blue-500 font-normal uppercase">Scale</span>
+                                    </div>
+                                    <div>
+                                        {% set frameworks_mapped = {
+                                            "edo_digital": "Edo State Digital Policy",
+                                            "ndpa_2023": "Nigeria Data Protection Act 2023",
+                                            "ndpr_2019": "Nigeria Data Protection Regulation 2019"
+                                        } %}
+                                        <h4 class="font-bold text-slate-900">{{ frameworks_mapped.get(audit.framework, audit.framework) }}</h4>
+                                        <p class="text-xs text-slate-500 mt-1 font-mono">Document: {{ audit.document.filename }}</p>
+                                        <p class="text-[10px] text-slate-400 font-mono mt-0.5">Audited: {{ audit.created_at.strftime('%Y-%m-%d %H:%M') }}</p>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center space-x-3 justify-end sm:justify-start">
+                                    <a href="{{ url_for('analysis.view_report', analysis_id=audit.id) }}" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold px-3 py-2 rounded transition">
+                                        View scorecard
+                                    </a>
+                                    
+                                    {% if audit.status == 'completed' %}
+                                        <a href="{{ url_for('analysis.export_pdf', analysis_id=audit.id) }}" class="bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold px-3 py-2 rounded transition flex items-center space-x-1">
+                                            <span>📥 PDF</span>
+                                        </a>
+                                    {% endif %}
+
+                                    <form action="{{ url_for('analysis.delete_analysis', analysis_id=audit.id) }}" method="POST" onsubmit="return confirm('Wipe audit history: permanently delete this analysis record?')" class="m-0">
+                                        <button type="submit" class="text-rose-500 hover:text-rose-700 text-xs hover:underline font-medium transition cursor-pointer">
+                                            Purge
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <!-- Blank state card -->
+                    <div class="text-center py-20 flex flex-col items-center justify-center">
+                        <span class="text-5xl mb-4">📊</span>
+                        <h4 class="text-lg font-bold text-slate-400">Audit Registry Empty</h4>
+                        <p class="text-xs text-slate-400 mt-1 max-w-sm">No gap assessment models evaluated yet. Configure your regulatory frameworks in the side panel to execute an audit.</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

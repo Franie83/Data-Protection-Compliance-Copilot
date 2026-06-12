@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+
+{% block title %}Regulatory Resource Library | Admin Control{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="mb-8 flex items-center justify-between">
+        <div>
+            <h1 class="text-3xl font-extrabold text-slate-900 tracking-tight">Regulatory Library Administration</h1>
+            <p class="text-sm text-slate-500 mt-1">Authorized database console to maintain official laws and statutory frameworks utilized by the RAG Engines.</p>
+        </div>
+        <span class="bg-indigo-500 text-white text-[10px] font-bold font-mono tracking-widest px-3 py-1.5 rounded-full uppercase border border-indigo-400">ADMIN CONTROL</span>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <!-- Upload Statutory Law Card -->
+        <div class="lg:col-span-1">
+            <div class="bg-indigo-950/95 border border-indigo-800 text-white rounded-2xl p-6 shadow-md sticky top-24">
+                <h3 class="text-md font-bold text-indigo-100 mb-4 pb-3 border-b border-indigo-800 uppercase tracking-widest text-xs">Injest Official Statute</h3>
+                
+                <form action="{{ url_for('admin.upload_regulation') }}" method="POST" enctype="multipart/form-data" class="space-y-6">
+                    <!-- select target statute classification -->
+                    <div>
+                        <label for="framework" class="block text-[10px] font-bold text-indigo-300 uppercase tracking-wider mb-2">Statutory Classification</label>
+                        <select name="framework" id="framework" required class="w-full text-xs px-3 py-3 rounded-lg border border-indigo-700 focus:outline-none bg-indigo-900 text-indigo-100 font-medium">
+                            <option value="edo_digital">Edo State Digital Policy</option>
+                            <option value="ndpa_2023">Nigeria Data Protection Act (NDPA) 2023</option>
+                            <option value="ndpr_2019">Nigeria Data Protection Regulation (NDPR) 2019</option>
+                        </select>
+                    </div>
+
+                    <!-- File search upload drag/drop box -->
+                    <div>
+                        <label class="block text-[10px] font-bold text-indigo-300 uppercase tracking-wider mb-2">Statutary text document (PDF/DOCX)</label>
+                        <div class="border-2 border-dashed border-indigo-800 rounded-xl p-5 text-center cursor-pointer bg-indigo-900 hover:bg-indigo-900/60 transition relative" id="admin-drop-zone">
+                            <input type="file" name="document" id="admin-document-input" required accept=".pdf,.docx"
+                                   class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+                            <span class="text-2xl block mb-1">⚖️</span>
+                            <span class="text-[11px] font-medium text-indigo-200 block" id="admin-file-label">Choose official legal asset file</span>
+                            <span class="text-[9px] text-indigo-400 block mt-1 font-mono">Max size: 16MB</span>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold py-3.5 rounded-lg shadow uppercase transition tracking-wider cursor-pointer">
+                        Index Statutory Law
+                    </button>
+                </form>
+
+                <div class="mt-6 p-4 bg-indigo-900/40 rounded-xl text-[11px] text-indigo-300 leading-relaxed border border-indigo-800/40">
+                    <p class="font-bold mb-1">⚠️ Administrative Precedents:</p>
+                    <p>Statutes uploaded via this admin portal are compiled across the **Global Regulatory Vector Directories**. They dictate the legal cross-cutting boundaries checked during standard user analyses.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Indexed Statutory Checklist Library -->
+        <div class="lg:col-span-2">
+            <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm min-h-[400px]">
+                <h3 class="text-md font-bold text-slate-900 mb-6 pb-3 border-b border-slate-100 flex items-center justify-between">
+                    <span>Active Regulatory statute library</span>
+                    <span class="bg-indigo-50 text-indigo-700 text-xs px-2.5 py-0.5 rounded-full font-mono font-bold">{{ regulations|length }} Statutes</span>
+                </h3>
+
+                {% if regulations %}
+                    <div class="divide-y divide-slate-100">
+                        {% for reg in regulations %}
+                            <div class="py-4 flex flex-col sm:flex-row items-start sm:items-center justify-between space-y-3 sm:space-y-0 text-sm">
+                                <div class="flex items-start space-x-3 max-w-lg">
+                                    <span class="text-2xl mt-0.5">📜</span>
+                                    <div>
+                                        <h4 class="font-bold text-slate-900 leading-snug">{{ reg.filename }}</h4>
+                                        <div class="flex items-center space-x-3 text-xs text-slate-400 mt-1 font-mono">
+                                            {% set f_names = {
+                                                "edo_digital": "Edo State Digital Policy",
+                                                "ndpa_2023": "NDPA 2023",
+                                                "ndpr_2019": "NDPR 2019"
+                                            } %}
+                                            <span class="bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded font-bold uppercase">{{ f_names.get(reg.framework, reg.framework) }}</span>
+                                            <span>•</span>
+                                            <span>Uploaded: {{ reg.created_at.strftime('%Y-%m-%d') }}</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center space-x-4 w-full sm:w-auto justify-end">
+                                    {% if reg.status == 'processed' %}
+                                        <span class="bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs px-2.5 py-0.5 rounded font-medium">Index complete</span>
+                                    {% else %}
+                                        <span class="bg-amber-50 text-amber-700 border border-amber-200 text-xs px-2.5 py-0.5 rounded font-medium animate-pulse">indexing...</span>
+                                    {% endif %}
+
+                                    <!-- Delete form command -->
+                                    <form action="{{ url_for('admin.delete_regulation', doc_id=reg.id) }}" method="POST" onsubmit="return confirm('Purge statutory law: warning, wiping this statute drops it from automated RAG search embeddings! Continue?')" class="m-0">
+                                        <button type="submit" class="text-rose-500 hover:text-rose-700 text-xs hover:underline font-medium transition cursor-pointer">
+                                            Archived
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <!-- empty state -->
+                    <div class="text-center py-20 flex flex-col items-center justify-center">
+                        <span class="text-5xl mb-4">⚖️</span>
+                        <h4 class="text-lg font-bold text-slate-400">Library Indexes Empty</h4>
+                        <p class="text-xs text-slate-400 mt-1 max-w-sm">No regulatory guidelines uploaded as statute reference indexes yet. Ingest raw legal pdf drafts in the margin console.</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const adminInput = document.getElementById('admin-document-input');
+    const adminLabel = document.getElementById('admin-file-label');
+    const adminDropZone = document.getElementById('admin-drop-zone');
+
+    adminInput.addEventListener('change', (e) => {
+        if (e.target.files.length > 0) {
+            adminLabel.textContent = `Selected: ${e.target.files[0].name}`;
+            adminLabel.classList.add('text-emerald-400', 'font-bold');
+            adminDropZone.classList.add('border-emerald-500', 'bg-indigo-900/80');
+        }
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+
+{% block title %}Sign In | Nigeria Data Protection Compliance Report/Certificate Generator{% endblock %}
+
+{% block content %}
+<div class="max-w-md mx-auto px-4 py-8 sm:py-16">
+    <div class="bg-white rounded-3xl p-8 border border-slate-200 shadow-md">
+        <div class="text-center mb-8">
+            <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Compliance Portal Login</h1>
+            <p class="text-xs text-slate-500 mt-2">Sign in to resume regulatory checks and document gap audits.</p>
+        </div>
+
+        <form action="{{ url_for('auth.login') }}" method="POST" class="space-y-5">
+            <!-- Email Input -->
+            <div>
+                <label for="email" class="block text-xs font-semibold text-slate-700 uppercase mb-2">Corporate Email Address</label>
+                <input type="email" name="email" id="email" required autocomplete="email" placeholder="officer@organization.gov.ng"
+                       class="w-full text-sm px-4 py-3 rounded-lg border border-slate-300 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 focus:outline-none bg-slate-50 transition">
+            </div>
+
+            <!-- Password Input -->
+            <div>
+                <div class="flex items-center justify-between mb-2">
+                    <label for="password" class="block text-xs font-semibold text-slate-700 uppercase">Account Password</label>
+                </div>
+                <input type="password" name="password" id="password" required autocomplete="current-password" placeholder="••••••••"
+                       class="w-full text-sm px-4 py-3 rounded-lg border border-slate-300 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 focus:outline-none bg-slate-50 transition">
+            </div>
+
+            <!-- Keep-Me In Sessions Checkbox -->
+            <div class="flex items-center justify-between text-xs">
+                <label class="flex items-center text-slate-600 cursor-pointer">
+                    <input type="checkbox" name="remember_me" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 mr-2 h-4 w-4">
+                    Remember this device
+                </label>
+            </div>
+
+            <!-- Submit Button -->
+            <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold py-3.5 rounded-lg shadow-md transition">
+                Authenticate Login
+            </button>
+        </form>
+
+        <!-- ========== QUICK SIGN-IN BUTTONS (Development Only) ========== -->
+        {% if debug %}
+        <div class="border-t border-slate-100 my-6 pt-6">
+            <p class="text-center text-xs text-amber-600 mb-3">⚡ Quick Demo Sign‑in (Development Only)</p>
+            <div class="flex gap-3 justify-center">
+                <form method="POST" action="{{ url_for('auth.quick_login') }}">
+                    <input type="hidden" name="role" value="admin">
+                    <button type="submit" class="px-5 py-2 bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold rounded-lg shadow transition">
+                        🔐 Admin
+                    </button>
+                </form>
+                <form method="POST" action="{{ url_for('auth.quick_login') }}">
+                    <input type="hidden" name="role" value="user">
+                    <button type="submit" class="px-5 py-2 bg-sky-500 hover:bg-sky-600 text-white text-sm font-semibold rounded-lg shadow transition">
+                        👤 End User
+                    </button>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+        <!-- ============================================================= -->
+
+        <div class="border-t border-slate-100 my-6 pt-6 text-center text-xs text-slate-500">
+            Do not have an audit portal account? 
+            <a href="{{ url_for('auth.register') }}" class="text-emerald-600 hover:text-emerald-500 font-semibold transition ml-1">Register for free</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+/dist
+/build
+coverage/
+
+# Python caching & environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+env/
+.pytest_cache/
+.tox/
+
+# Local databases and uploads
+instance/
+uploads/
+.chroma/
+
+# Environment configurations & secrets
+.env
+.env.*
+!.env.example
+
+# OS logs
+.DS_Store
+*.log
