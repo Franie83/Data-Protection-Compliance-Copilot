@@ -179,3 +179,30 @@ class RetentionRouteTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertIsNotNone(db.session.get(Conversation, conversation_id))
         self.assertIsNotNone(db.session.get(ChatMessage, message_id))
+
+
+    def test_retention_foreign_keys_restrict_account_and_conversation_deletion(self):
+        """Historical ownership and chat references must not cascade on deletion."""
+        expected_restrict = {
+            ("documents", "user_id"),
+            ("analyses", "user_id"),
+            ("conversations", "user_id"),
+            ("chat_messages", "conversation_id"),
+        }
+        observed = set()
+        for table_name, column_name in expected_restrict:
+            table = db.metadata.tables[table_name]
+            column = table.c[column_name]
+            foreign_key = next(iter(column.foreign_keys))
+            observed.add((table_name, column_name))
+            self.assertEqual(foreign_key.ondelete, "RESTRICT")
+
+        self.assertEqual(observed, expected_restrict)
+        self.assertEqual(User.documents.property.passive_deletes, "all")
+        self.assertEqual(User.analyses.property.passive_deletes, "all")
+        self.assertEqual(User.conversations.property.passive_deletes, "all")
+        self.assertEqual(Conversation.messages.property.passive_deletes, "all")
+        self.assertNotIn("delete", User.documents.property.cascade)
+        self.assertNotIn("delete", User.analyses.property.cascade)
+        self.assertNotIn("delete", User.conversations.property.cascade)
+        self.assertNotIn("delete", Conversation.messages.property.cascade)
