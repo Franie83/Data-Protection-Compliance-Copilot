@@ -44,6 +44,7 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
   const [csrfToken, setCsrfToken] = useState("");
+  const [demoLoginsEnabled, setDemoLoginsEnabled] = useState(false);
   const [typedPassword, setTypedPassword] = useState("");
   const [authLoading, setAuthLoading] = useState(true);
   const [isSigningIn, setIsSigningIn] = useState(false);
@@ -88,6 +89,7 @@ export default function App() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Unable to check the sign-in session.");
       setCsrfToken(data.csrf_token || "");
+      setDemoLoginsEnabled(Boolean(data.demo_logins_enabled));
       if (data.authenticated && data.user) {
         setCurrentUser(data.user);
         await loadWorkspace(data.user);
@@ -155,6 +157,33 @@ export default function App() {
       await loadWorkspace(data.user);
     } catch (error: any) {
       setLoginError(error.message || "Authentication failed. Please try again.");
+    } finally {
+      setIsSigningIn(false);
+    }
+  };
+
+  const handleDemoSignIn = async (role: "admin" | "user") => {
+    setLoginError("");
+    setIsSigningIn(true);
+    try {
+      const response = await fetch("/api/auth/demo-login", {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrfToken,
+        },
+        body: JSON.stringify({ role }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Development quick access failed.");
+      setCsrfToken(data.csrf_token || "");
+      setCurrentUser(data.user);
+      setTypedEmail("");
+      setTypedPassword("");
+      await loadWorkspace(data.user);
+    } catch (error: any) {
+      setLoginError(error.message || "Development quick access failed.");
     } finally {
       setIsSigningIn(false);
     }
@@ -980,6 +1009,32 @@ export default function App() {
               </button>
             </form>
 
+            {demoLoginsEnabled && (
+              <div className="border-t border-dashed border-amber-200 pt-5 space-y-3">
+                <div className="text-center">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800">Development Quick Access</p>
+                  <p className="text-[10px] text-slate-500 mt-1">Local testing accounts only. Disabled outside local development.</p>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleDemoSignIn("admin")}
+                    disabled={isSigningIn || !csrfToken}
+                    className="rounded-xl border border-purple-200 bg-purple-50 hover:bg-purple-100 disabled:opacity-50 px-3 py-3 text-[11px] font-bold text-purple-900 transition"
+                  >
+                    {isSigningIn ? "Please wait…" : "Quick Access: Admin"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDemoSignIn("user")}
+                    disabled={isSigningIn || !csrfToken}
+                    className="rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 disabled:opacity-50 px-3 py-3 text-[11px] font-bold text-sky-900 transition"
+                  >
+                    {isSigningIn ? "Please wait…" : "Quick Access: User"}
+                  </button>
+                </div>
+              </div>
+            )}
 
           </div>
         </div>
