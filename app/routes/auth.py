@@ -16,7 +16,6 @@ def register():
         password = request.form.get('password', '')
         full_name = request.form.get('full_name', '').strip()
         organization_name = request.form.get('organization_name', '').strip()
-        access_code = request.form.get('access_code', '').strip() # Code to obtain admin privilege
 
         # Validate inputs
         if not email or not password or not full_name:
@@ -29,10 +28,10 @@ def register():
             flash("An account is already registered with this email address.", "danger")
             return render_template('auth/register.html')
 
-        # Auto-detect role. If code matches 'EDOSECURITY2026', register as Admin
+        # Public self-registration can only create standard user accounts.
+        # Administrator privileges are provisioned by an existing administrator
+        # or the one-time Flask CLI bootstrap command.
         role = 'user'
-        if access_code == 'EDOSECURITY2026':
-            role = 'admin'
 
         try:
             new_user = User(
@@ -46,11 +45,7 @@ def register():
             db.session.add(new_user)
             db.session.commit()
             
-            # If they registered an admin user, let them know!
-            if role == 'admin':
-                flash("Administrator account established successfully! Please log in.", "success")
-            else:
-                flash("Your account has been registered. Welcome! Please sign in.", "success")
+            flash("Your account has been registered. Welcome! Please sign in.", "success")
                 
             return redirect(url_for('auth.login'))
         except Exception as e:
