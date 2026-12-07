@@ -4,7 +4,7 @@ import shutil
 from io import BytesIO
 from pathlib import Path
 
-import fitz
+import pymupdf
 import pdfplumber
 import pytesseract
 import xlrd
@@ -55,7 +55,7 @@ class DocumentParser:
             pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
 
         try:
-            with fitz.open(filepath) as pdf:
+            with pymupdf.open(filepath) as pdf:
                 for index, page in enumerate(pdf):
                     text = (page.get_text("text") or "").strip()
                     if not text and ocr_enabled:
@@ -66,7 +66,7 @@ class DocumentParser:
                                 "This PDF contains scanned pages, but the Tesseract OCR "
                                 "engine is not installed or configured."
                             )
-                        pixmap = page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
+                        pixmap = page.get_pixmap(matrix=pymupdf.Matrix(2, 2), alpha=False)
                         image = Image.open(BytesIO(pixmap.tobytes("png")))
                         text = pytesseract.image_to_string(
                             image, lang=os.getenv("OCR_LANGUAGE", "eng")
