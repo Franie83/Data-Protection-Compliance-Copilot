@@ -170,6 +170,21 @@ class ApiAuthenticationTestCase(unittest.TestCase):
 
         self.assertEqual(response.status_code, 400)
 
+    def test_demo_login_rejects_non_loopback_proxy_client(self):
+        self.app.config["DEBUG"] = True
+        self.app.config["ENABLE_DEMO_LOGINS"] = True
+        token = self.csrf_token()
+
+        response = self.client.post(
+            "/api/auth/demo-login",
+            json={"role": "admin"},
+            headers={"X-CSRF-Token": token},
+            environ_overrides={"HTTP_X_FORWARDED_FOR": "203.0.113.25"},
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(User.query.count(), 1)
+
 
     def test_logout_requires_authentication(self):
         response = self.client.post("/api/auth/logout")
