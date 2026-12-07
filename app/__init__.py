@@ -68,6 +68,7 @@ def create_app(config_name=None):
     from app.routes.chat import bp as chat_bp
     from app.routes.analysis import bp as analysis_bp
     from app.routes.admin import bp as admin_bp
+    from app.routes.api import bp as api_bp
 
     app.register_blueprint(main_bp)
     app.register_blueprint(auth_bp)
@@ -75,6 +76,7 @@ def create_app(config_name=None):
     app.register_blueprint(chat_bp)
     app.register_blueprint(analysis_bp)
     app.register_blueprint(admin_bp)
+    app.register_blueprint(api_bp)
 
     @app.before_request
     def enforce_active_account():
@@ -102,6 +104,9 @@ def create_app(config_name=None):
         )
 
         if request.endpoint == "auth.login":
+            return None
+
+        if request.endpoint and request.endpoint.startswith("api."):
             return None
 
         return redirect(url_for("auth.login"))

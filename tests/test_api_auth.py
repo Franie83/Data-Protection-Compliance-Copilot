@@ -1,0 +1,121 @@
+import unittest
+
+from app import create_app, db
+from app.models import User
+
+
+class ApiAuthenticationTestCase(unittest.TestCase):
+    def setUp(self):
+        self.app = create_app("testing")
+        self.app_context = self.app.app_context()
+        self.app_context.push()
+        db.create_all()
+        self.client = self.app.test_client()
+
+        self.user = User(
+            email="api-user@example.org",
+            full_name="API Test User",
+            organization_name="API Test Organisation",
+            role="user",
+        )
+        self.user.set_password("SecurePassword2026")
+        db.session.add(self.user)
+        db.session.commit()
+
+    def tearDown(self):
+        db.session.remove()
+        db.drop_all()
+        self.app_context.pop()
+
+    def csrf_token(self):
+        response = self.client.get("/api/auth/session")
+        self.assertEqual(response.status_code, 200)
+        return response.get_json()["csrf_token"]
+
+    def test_health_endpoint_is_public(self):
+        response = self.client.get("/api/health")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["service"], "dpcc-flask-api")
+
+    def test_session_endpoint_returns_anonymous_state_and_csrf_token(self):
+        response = self.client.get("/api/auth/session")
+        payload = response.get_json()
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(payload["authenticated"])
+        self.assertIsNone(payload["user"])
+        self.assertTrue(payload["csrf_token"])
+
+    def test_login_rejects_missing_csrf_token(self):
+        response = self.client.post(
+            "/api/auth/login",
+            json={"email": self.user.email, "password": "SecurePassword2026"},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()["error"], "Missing or invalid CSRF token.")
+
+    def test_login_rejects_invalid_credentials(self):
+        response = self.client.post(
+            "/api/auth/login",
+            json={"email": self.user.email, "password": "incorrect"},
+            headers={"X-CSRF-Token": self.csrf_token()},
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_login_establishes_flask_login_session(self):
+        response = self.client.post(
+            "/api/auth/login",
+            json={"email": self.user.email, "password": "SecurePassword2026"},
+            headers={"X-CSRF-Token": self.csrf_token()},
+        )
+        payload = response.get_json()
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(payload["authenticated"])
+        self.assertEqual(payload["user"]["id"], self.user.id)
+        self.assertEqual(payload["user"]["role"], "user")
+        self.assertNotIn("password", payload["user"])
+        self.assertTrue(payload["csrf_token"])
+
+        session_response = self.client.get("/api/auth/session")
+        self.assertTrue(session_response.get_json()["authenticated"])
+
+    def test_deactivated_user_cannot_login_through_api(self):
+        self.user.deactivate()
+        db.session.commit()
+
+        response = self.client.post(
+            "/api/auth/login",
+            json={"email": self.user.email, "password": "SecurePassword2026"},
+            headers={"X-CSRF-Token": self.csrf_token()},
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_logout_requires_csrf_and_ends_session(self):
+        token = self.csrf_token()
+        login_response = self.client.post(
+            "/api/auth/login",
+            json={"email": self.user.email, "password": "SecurePassword2026"},
+            headers={"X-CSRF-Token": token},
+        )
+        self.assertEqual(login_response.status_code, 200)
+
+        missing_token_response = self.client.post("/api/auth/logout")
+        self.assertEqual(missing_token_response.status_code, 400)
+
+        rotated_token = login_response.get_json()["csrf_token"]
+        logout_response = self.client.post(
+            "/api/auth/logout",
+            headers={"X-CSRF-Token": rotated_token},
+        )
+        self.assertEqual(logout_response.status_code, 200)
+        self.assertFalse(logout_response.get_json()["authenticated"])
+        self.assertFalse(
+            self.client.get("/api/auth/session").get_json()["authenticated"]
+        )
+
+    def test_logout_requires_authentication(self):
+        response = self.client.post("/api/auth/logout")
+        self.assertEqual(response.status_code, 401)
+
+
+if __name__ == "__main__":
+    unittest.main()
