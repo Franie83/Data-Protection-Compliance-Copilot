@@ -25,6 +25,9 @@ app.use(
       const headerValue = req.headers[headerName];
       if (typeof headerValue === "string") headers[headerName] = headerValue;
     }
+    // Replace, never trust, a browser-supplied forwarding header. Flask uses
+    // this socket peer address to keep development quick-login local-only.
+    headers["x-forwarded-for"] = req.socket.remoteAddress || "";
 
     const requestOptions: RequestInit = {
       method: req.method,
