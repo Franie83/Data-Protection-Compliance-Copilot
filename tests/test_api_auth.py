@@ -112,6 +112,65 @@ class ApiAuthenticationTestCase(unittest.TestCase):
             self.client.get("/api/auth/session").get_json()["authenticated"]
         )
 
+    def test_demo_login_remains_disabled_when_debug_is_off(self):
+        self.app.config["ENABLE_DEMO_LOGINS"] = True
+        token = self.csrf_token()
+
+        response = self.client.post(
+            "/api/auth/demo-login",
+            json={"role": "admin"},
+            headers={"X-CSRF-Token": token},
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(User.query.count(), 1)
+
+    def test_local_demo_quick_access_creates_admin_and_user_accounts(self):
+        self.app.config["DEBUG"] = True
+        self.app.config["ENABLE_DEMO_LOGINS"] = True
+
+        for role, expected_email in (
+            ("admin", "quick-admin@dpcc.test"),
+            ("user", "quick-user@dpcc.test"),
+        ):
+            token = self.csrf_token()
+            response = self.client.post(
+                "/api/auth/demo-login",
+                json={"role": role},
+                headers={"X-CSRF-Token": token},
+            )
+
+            payload = response.get_json()
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(payload["authenticated"])
+            self.assertEqual(payload["user"]["email"], expected_email)
+            self.assertEqual(payload["user"]["role"], role)
+
+            account = User.query.filter_by(email=expected_email).first()
+            self.assertIsNotNone(account)
+            self.assertTrue(account.is_active)
+            self.assertTrue(account.password_hash)
+
+            logout_response = self.client.post(
+                "/api/auth/logout",
+                headers={"X-CSRF-Token": payload["csrf_token"]},
+            )
+            self.assertEqual(logout_response.status_code, 200)
+
+    def test_demo_login_rejects_unsupported_role(self):
+        self.app.config["DEBUG"] = True
+        self.app.config["ENABLE_DEMO_LOGINS"] = True
+        token = self.csrf_token()
+
+        response = self.client.post(
+            "/api/auth/demo-login",
+            json={"role": "super_admin"},
+            headers={"X-CSRF-Token": token},
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+
     def test_logout_requires_authentication(self):
         response = self.client.post("/api/auth/logout")
         self.assertEqual(response.status_code, 401)
