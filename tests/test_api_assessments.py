@@ -203,7 +203,7 @@ class AssessmentApiTestCase(unittest.TestCase):
             headers=self.headers(),
         )
         self.assertEqual(response.status_code, 200, response.get_json())
-        self.assertEqual(self.user.organization.legal_name, "Updated Organisation")
+        self.assertEqual(db.session.get(Organization, self.organization.id).legal_name, "Updated Organisation")
         self.assertEqual(self.client.get("/api/organization").get_json()["organization"]["industry"], "Technology")
 
     def test_assessment_history_is_scoped_to_organisation(self):
