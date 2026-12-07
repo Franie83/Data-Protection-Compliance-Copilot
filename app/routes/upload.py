@@ -16,7 +16,7 @@ bp = Blueprint("upload", __name__, url_prefix="/upload")
 @login_required
 def index():
     """Renders active indexed documents; archived evidence remains retained."""
-    query = Document.query.filter(Document.status != "archived")
+    query = Document.query
     if current_user.is_admin:
         docs = query.order_by(Document.created_at.desc()).all()
     else:
