@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+
+{% block title %}Account Management | DPCC Admin{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+            <h1 class="text-3xl font-extrabold tracking-tight text-slate-900">Account Management</h1>
+            <p class="mt-2 text-sm text-slate-500">Manage platform access while preserving user accounts, assessments, documents, payments and audit history.</p>
+        </div>
+        <div class="flex gap-3">
+            <span class="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm">
+                <span class="block text-xs text-slate-500">Total accounts</span>
+                <strong class="text-xl text-slate-900">{{ accounts|length }}</strong>
+            </span>
+            <span class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm">
+                <span class="block text-xs text-emerald-700">Active administrators</span>
+                <strong class="text-xl text-emerald-800">{{ active_admin_count }}</strong>
+            </span>
+        </div>
+    </div>
+
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div class="border-b border-slate-100 px-6 py-4">
+            <h2 class="font-bold text-slate-900">Platform user accounts</h2>
+            <p class="mt-1 text-xs text-slate-500">Deactivation blocks future sign-ins and invalidates existing sessions on their next request. It does not delete account data.</p>
+        </div>
+
+        {% if accounts %}
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-slate-200">
+                <thead class="bg-slate-50">
+                    <tr>
+                        <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Account</th>
+                        <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Role</th>
+                        <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Organisation</th>
+                        <th class="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">Status</th>
+                        <th class="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">Action</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for account in accounts %}
+                    <tr class="hover:bg-slate-50">
+                        <td class="px-6 py-4">
+                            <div class="font-semibold text-sm text-slate-900">{{ account.full_name }}</div>
+                            <div class="mt-1 text-xs text-slate-500">{{ account.email }}</div>
+                            <div class="mt-1 text-[11px] text-slate-400">Created {{ account.created_at.strftime('%Y-%m-%d') }}</div>
+                        </td>
+                        <td class="px-6 py-4 text-sm text-slate-700">{{ account.role|capitalize }}</td>
+                        <td class="px-6 py-4 text-sm text-slate-600">{{ account.profile_organization_name or '—' }}</td>
+                        <td class="px-6 py-4">
+                            {% if account.is_active %}
+                                <span class="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">Active</span>
+                            {% else %}
+                                <span class="inline-flex rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700">Deactivated</span>
+                                {% if account.deactivated_at %}
+                                <div class="mt-1 text-[11px] text-slate-400">{{ account.deactivated_at.strftime('%Y-%m-%d %H:%M UTC') }}</div>
+                                {% endif %}
+                            {% endif %}
+                        </td>
+                        <td class="px-6 py-4 text-right">
+                            {% if account.id == current_user.id %}
+                                <span class="text-xs text-slate-400">Current account</span>
+                            {% elif account.is_active %}
+                                <form method="POST" action="{{ url_for('admin.deactivate_user', user_id=account.id) }}" onsubmit="return confirm('Deactivate this account? The next request will end any existing session. All records will be retained.');">
+                                    <button type="submit" class="rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50">Deactivate</button>
+                                </form>
+                            {% else %}
+                                <form method="POST" action="{{ url_for('admin.reactivate_user', user_id=account.id) }}" onsubmit="return confirm('Reactivate this account? The user will be able to sign in again.');">
+                                    <button type="submit" class="rounded-lg border border-emerald-200 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">Reactivate</button>
+                                </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="px-6 py-16 text-center">
+            <h3 class="font-semibold text-slate-700">No accounts found</h3>
+            <p class="mt-1 text-sm text-slate-500">Registered platform accounts will appear here.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

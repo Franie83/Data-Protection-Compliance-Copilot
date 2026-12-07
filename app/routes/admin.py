@@ -14,7 +14,7 @@ from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 
 from app import db
-from app.models import AuditEvent, Document
+from app.models import AuditEvent, Document, User
 from app.services.document_parser import DocumentParser
 from app.services.vector_store import VectorStoreManager
 
@@ -27,6 +27,111 @@ def restrict_to_admins():
     """Block non-administrators from regulatory administration."""
     if not current_user.is_admin:
         abort(403)
+
+
+@bp.route("/users", methods=["GET"])
+def users():
+    """List user accounts and their activation state."""
+    accounts = User.query.order_by(User.created_at.desc(), User.id.desc()).all()
+    active_admin_count = User.query.filter_by(role="admin", is_active=True).count()
+    return render_template(
+        "admin/users.html",
+        accounts=accounts,
+        active_admin_count=active_admin_count,
+    )
+
+
+@bp.route("/users/<int:user_id>/deactivate", methods=["POST"])
+def deactivate_user(user_id):
+    """Deactivate an account without deleting its records or history."""
+    target = User.query.get_or_404(user_id)
+
+    if target.id == current_user.id:
+        flash("You cannot deactivate your own administrator account.", "danger")
+        return redirect(url_for("admin.users"))
+
+    if not target.is_active:
+        flash("This account is already deactivated.", "info")
+        return redirect(url_for("admin.users"))
+
+    if target.is_admin:
+        active_admin_count = User.query.filter_by(
+            role="admin", is_active=True
+        ).count()
+        if active_admin_count <= 1:
+            flash(
+                "The last active administrator account cannot be deactivated.",
+                "danger",
+            )
+            return redirect(url_for("admin.users"))
+
+    try:
+        target.deactivate()
+        event = AuditEvent(
+            actor_id=current_user.id,
+            event_type="account_deactivated",
+            entity_type="User",
+            entity_id=str(target.id),
+        )
+        event.set_details(
+            {
+                "target_user_id": target.id,
+                "target_email": target.email,
+                "target_role": target.role,
+                "target_full_name": target.full_name,
+                "previous_is_active": True,
+                "new_is_active": False,
+                "deactivated_at": target.deactivated_at.isoformat(),
+            }
+        )
+        db.session.add(event)
+        db.session.commit()
+        flash(f"Account for {target.full_name} has been deactivated.", "success")
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Unable to deactivate user account %s", target.id)
+        flash("The account could not be deactivated. No changes were saved.", "danger")
+
+    return redirect(url_for("admin.users"))
+
+
+@bp.route("/users/<int:user_id>/reactivate", methods=["POST"])
+def reactivate_user(user_id):
+    """Reactivate an account while preserving all retained historical records."""
+    target = User.query.get_or_404(user_id)
+
+    if target.is_active:
+        flash("This account is already active.", "info")
+        return redirect(url_for("admin.users"))
+
+    try:
+        target.reactivate()
+        event = AuditEvent(
+            actor_id=current_user.id,
+            event_type="account_reactivated",
+            entity_type="User",
+            entity_id=str(target.id),
+        )
+        event.set_details(
+            {
+                "target_user_id": target.id,
+                "target_email": target.email,
+                "target_role": target.role,
+                "target_full_name": target.full_name,
+                "previous_is_active": False,
+                "new_is_active": True,
+                "reactivated_by": current_user.id,
+            }
+        )
+        db.session.add(event)
+        db.session.commit()
+        flash(f"Account for {target.full_name} has been reactivated.", "success")
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Unable to reactivate user account %s", target.id)
+        flash("The account could not be reactivated. No changes were saved.", "danger")
+
+    return redirect(url_for("admin.users"))
 
 
 @bp.route("/regulations", methods=["GET"])
