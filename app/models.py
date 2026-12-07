@@ -213,6 +213,10 @@ class RegulatorySourceVersion(db.Model):
     storage_key = db.Column(db.String(700), nullable=False)
     sha256 = db.Column(db.String(64), nullable=False, index=True)
     source_url = db.Column(db.String(1000), nullable=True)
+    supersedes_version_id = db.Column(
+        db.Integer, db.ForeignKey("regulatory_source_versions.id"), nullable=True
+    )
+    effective_from = db.Column(db.Date, nullable=True)
     extracted_text = db.Column(db.Text, nullable=True)
     status = db.Column(db.String(30), nullable=False, default="uploaded", index=True)
     uploaded_by_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
@@ -279,7 +283,15 @@ class ComplianceAssessment(db.Model):
     gaid_source_version_id = db.Column(
         db.Integer, db.ForeignKey("regulatory_source_versions.id"), nullable=True
     )
+    # Separate frozen checklist references prevent NDPA and GAID snapshots
+    # from being conflated. checklist_version_id remains for legacy records.
     checklist_version_id = db.Column(
+        db.Integer, db.ForeignKey("regulatory_checklist_versions.id"), nullable=True
+    )
+    ndpa_checklist_version_id = db.Column(
+        db.Integer, db.ForeignKey("regulatory_checklist_versions.id"), nullable=True
+    )
+    gaid_checklist_version_id = db.Column(
         db.Integer, db.ForeignKey("regulatory_checklist_versions.id"), nullable=True
     )
     status = db.Column(db.String(30), nullable=False, default="draft", index=True)
@@ -301,7 +313,15 @@ class ComplianceAssessment(db.Model):
     gaid_source_version = db.relationship(
         "RegulatorySourceVersion", foreign_keys=[gaid_source_version_id]
     )
-    checklist_version = db.relationship("RegulatoryChecklistVersion")
+    checklist_version = db.relationship(
+        "RegulatoryChecklistVersion", foreign_keys=[checklist_version_id]
+    )
+    ndpa_checklist_version = db.relationship(
+        "RegulatoryChecklistVersion", foreign_keys=[ndpa_checklist_version_id]
+    )
+    gaid_checklist_version = db.relationship(
+        "RegulatoryChecklistVersion", foreign_keys=[gaid_checklist_version_id]
+    )
     policy_evidence = db.relationship(
         "AssessmentPolicyEvidence", back_populates="assessment", lazy=True,
         cascade="all, delete-orphan"
@@ -338,6 +358,10 @@ class AssessmentPolicyEvidence(db.Model):
     is_missing = db.Column(db.Boolean, nullable=False, default=True)
     score = db.Column(db.Numeric(5, 2), nullable=False, default=0)
     findings_data = db.Column(db.Text, nullable=True)
+    document_filename_snapshot = db.Column(db.String(255), nullable=True)
+    document_sha256_snapshot = db.Column(db.String(64), nullable=True)
+    evidence_storage_key = db.Column(db.String(700), nullable=True)
+    evidence_metadata = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
     assessment = db.relationship("ComplianceAssessment", back_populates="policy_evidence")
@@ -349,6 +373,13 @@ class AssessmentPolicyEvidence(db.Model):
 
     def set_findings(self, value):
         self.findings_data = json.dumps(value or [])
+
+    @property
+    def evidence_details(self):
+        return _json_load(self.evidence_metadata, {})
+
+    def set_evidence_details(self, value):
+        self.evidence_metadata = json.dumps(value or {})
 
 
 class PaymentTransaction(db.Model):
@@ -437,3 +468,19 @@ class AuditEvent(db.Model):
 
     def set_details(self, value):
         self.details_data = json.dumps(value or {})
+
+
+class PaystackWebhookEvent(db.Model):
+    """Idempotency ledger for verified Paystack webhook deliveries."""
+
+    __tablename__ = "paystack_webhook_events"
+
+    id = db.Column(db.Integer, primary_key=True)
+    event_id = db.Column(db.String(160), unique=True, nullable=False, index=True)
+    event_type = db.Column(db.String(100), nullable=False)
+    transaction_reference = db.Column(db.String(120), nullable=True, index=True)
+    payload_sha256 = db.Column(db.String(64), nullable=False)
+    processing_status = db.Column(db.String(30), nullable=False, default="received", index=True)
+    received_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    processed_at = db.Column(db.DateTime, nullable=True)
+    failure_reason = db.Column(db.Text, nullable=True)
