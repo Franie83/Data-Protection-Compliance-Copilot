@@ -69,15 +69,19 @@ The default address is `http://127.0.0.1:5000`.
 
 Schema changes are managed through Flask-Migrate. The application no longer creates or modifies database tables automatically at startup.
 
-For a new development checkout, initialise migrations once if the repository does not already contain a migrations directory:
+The repository includes a Flask-Migrate/Alembic environment. Generate the first redevelopment migration from the current models:
 
 ```powershell
-flask --app run db init
-flask --app run db migrate -m "Initial schema"
+flask --app run db migrate -m "Initial DPCC redevelopment schema"
+```
+
+Review the generated migration under `migrations/versions/` carefully before applying it. For an existing database, take and verify a backup first. Then apply the reviewed migration:
+
+```powershell
 flask --app run db upgrade
 ```
 
-Review generated migration scripts before applying them. Do not run `db init` again after a migrations directory exists. Production deployments must apply reviewed migrations as a deliberate release step.
+Do not run `db init` because the migration environment is already present. Production deployments must apply reviewed migrations as a deliberate release step. See [migrations/README](./migrations/README) for details.
 
 ### Tests
 
