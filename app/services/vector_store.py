@@ -1,6 +1,6 @@
 import os
 import shutil
-from langchain_community.vectorstores import Chroma
+from langchain_chroma import Chroma
 from langchain_openai import OpenAIEmbeddings
 
 class VectorStoreManager:
