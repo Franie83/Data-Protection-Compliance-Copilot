@@ -100,7 +100,9 @@ def api_login():
     if not _require_csrf():
         return jsonify({"error": "Missing or invalid CSRF token."}), 400
 
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        data = {}
     email = str(data.get("email", "")).strip().lower()
     password = data.get("password", "")
 
@@ -160,7 +162,9 @@ def api_admin_create_user():
     if not _require_csrf():
         return jsonify({"error": "Missing or invalid CSRF token."}), 400
 
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        data = {}
     email = str(data.get("email", "")).strip().lower()
     full_name = str(data.get("full_name", "")).strip()
     organization_name = str(data.get("organization_name", "")).strip()
@@ -219,7 +223,9 @@ def api_admin_update_user(user_id):
     if user is None:
         return jsonify({"error": "User not found."}), 404
 
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        data = {}
     new_email = str(data.get("email", user.email)).strip().lower()
     new_name = str(data.get("full_name", user.full_name)).strip()
     new_org = str(data.get("organization_name", user.organization_name or "")).strip()

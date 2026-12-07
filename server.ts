@@ -13,7 +13,7 @@ app.use(express.json({ limit: "20mb" }));
 
 // Forward session and administrator API traffic to the authoritative Flask service.
 // Required in production, where Express serves the built React application.
-const flaskApiBaseUrl = (process.env.FLASK_API_URL || "http://127.0.0.1:5000").replace(/\\/+$/, "");
+const flaskApiBaseUrl = (process.env.FLASK_API_URL || "http://127.0.0.1:5000").replace(/\/+$/, "");
 
 app.use(["/api/auth", "/api/admin"], async (req, res) => {
   try {
