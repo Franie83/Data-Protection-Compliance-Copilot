@@ -8,6 +8,7 @@ from app.models import (
     PaymentTransaction,
     RegulatoryChecklistVersion,
     RegulatorySourceVersion,
+    PaystackWebhookEvent,
     User,
 )
 
@@ -137,6 +138,109 @@ class AssessmentModelTestCase(unittest.TestCase):
 
         self.assertTrue(document.is_policy)
         self.assertEqual(document.policy_type, "external_privacy_policy")
+
+
+    def test_assessment_keeps_separate_ndpa_and_gaid_checklist_snapshots(self):
+        organization = Organization(legal_name="Snapshot Test Ltd")
+        user = User(email="snapshot@example.test", full_name="Snapshot User")
+        user.set_password("test-password")
+        db.session.add_all([organization, user])
+        db.session.flush()
+
+        ndpa = RegulatorySourceVersion(
+            instrument_key="ndpa_2023",
+            version_label="ndpa-v1",
+            original_filename="ndpa.pdf",
+            storage_key="regulations/ndpa/v1.pdf",
+            sha256="c" * 64,
+        )
+        gaid = RegulatorySourceVersion(
+            instrument_key="gaid_2025",
+            version_label="gaid-v1",
+            original_filename="gaid.pdf",
+            storage_key="regulations/gaid/v1.pdf",
+            sha256="d" * 64,
+        )
+        db.session.add_all([ndpa, gaid])
+        db.session.flush()
+
+        ndpa_checklist = RegulatoryChecklistVersion(
+            source_version=ndpa,
+            version_label="ndpa-checklist-v1",
+            checklist_data='[{"id":"ndpa-control"}]',
+            status="active",
+        )
+        gaid_checklist = RegulatoryChecklistVersion(
+            source_version=gaid,
+            version_label="gaid-checklist-v1",
+            checklist_data='[{"id":"gaid-control"}]',
+            status="active",
+        )
+        db.session.add_all([ndpa_checklist, gaid_checklist])
+        db.session.flush()
+
+        assessment = ComplianceAssessment(
+            organization=organization,
+            requested_by=user,
+            ndpa_source_version=ndpa,
+            gaid_source_version=gaid,
+            ndpa_checklist_version=ndpa_checklist,
+            gaid_checklist_version=gaid_checklist,
+        )
+        db.session.add(assessment)
+        db.session.commit()
+
+        self.assertEqual(
+            assessment.ndpa_checklist_version.version_label, "ndpa-checklist-v1"
+        )
+        self.assertEqual(
+            assessment.gaid_checklist_version.version_label, "gaid-checklist-v1"
+        )
+
+    def test_regulatory_source_can_point_to_superseded_version(self):
+        previous = RegulatorySourceVersion(
+            instrument_key="ndpa_2023",
+            version_label="v1",
+            original_filename="ndpa-v1.pdf",
+            storage_key="regulations/ndpa/v1.pdf",
+            sha256="e" * 64,
+        )
+        db.session.add(previous)
+        db.session.flush()
+
+        revised = RegulatorySourceVersion(
+            instrument_key="ndpa_2023",
+            version_label="v2",
+            original_filename="ndpa-v2.pdf",
+            storage_key="regulations/ndpa/v2.pdf",
+            sha256="f" * 64,
+            supersedes_version_id=previous.id,
+        )
+        db.session.add(revised)
+        db.session.commit()
+        self.assertEqual(revised.supersedes_version_id, previous.id)
+
+    def test_paystack_webhook_event_id_is_unique(self):
+        first = PaystackWebhookEvent(
+            event_id="event-unique-001",
+            event_type="charge.success",
+            transaction_reference="dpcc-ref-001",
+            payload_sha256="a" * 64,
+        )
+        db.session.add(first)
+        db.session.commit()
+
+        duplicate = PaystackWebhookEvent(
+            event_id="event-unique-001",
+            event_type="charge.success",
+            transaction_reference="dpcc-ref-001",
+            payload_sha256="a" * 64,
+        )
+        db.session.add(duplicate)
+        from sqlalchemy.exc import IntegrityError
+        with self.assertRaises(IntegrityError):
+            db.session.commit()
+        db.session.rollback()
 
 
 if __name__ == "__main__":
