@@ -35,6 +35,15 @@ def _require_csrf():
     return bool(expected and supplied and hmac.compare_digest(expected, supplied))
 
 
+def _demo_logins_available():
+    """Allow demo shortcuts only from a local development server."""
+    return bool(
+        current_app.debug
+        and current_app.config.get("ENABLE_DEMO_LOGINS", False)
+        and request.remote_addr in {"127.0.0.1", "::1"}
+    )
+
+
 def _user_payload(user):
     return {
         "id": user.id,
@@ -97,6 +106,7 @@ def session_status():
         "authenticated": authenticated,
         "csrf_token": _csrf_token(),
         "user": _user_payload(current_user) if authenticated else None,
+        "demo_logins_enabled": _demo_logins_available(),
     })
 
 
@@ -121,6 +131,62 @@ def api_login():
 
     if not user.is_active:
         return jsonify({"error": "This account has been deactivated."}), 403
+
+    login_user(user, remember=False, fresh=True)
+    session["api_csrf_token"] = secrets.token_urlsafe(32)
+    return jsonify({
+        "authenticated": True,
+        "csrf_token": session["api_csrf_token"],
+        "user": _user_payload(user),
+    })
+
+
+@bp.post("/auth/demo-login")
+def api_demo_login():
+    """Sign into an isolated local test account without exposing credentials."""
+    if not _demo_logins_available():
+        return jsonify({"error": "Development quick access is disabled."}), 404
+    if not _require_csrf():
+        return jsonify({"error": "Missing or invalid CSRF token."}), 400
+    if current_user.is_authenticated:
+        return jsonify({"error": "Sign out before switching to a demo account."}), 409
+
+    data = request.get_json(silent=True)
+    role = data.get("role") if isinstance(data, dict) else None
+    demo_accounts = {
+        "admin": {
+            "email": "quick-admin@dpcc.test",
+            "full_name": "DPCC Quick Access Administrator",
+        },
+        "user": {
+            "email": "quick-user@dpcc.test",
+            "full_name": "DPCC Quick Access User",
+        },
+    }
+    account = demo_accounts.get(role)
+    if account is None:
+        return jsonify({"error": "Choose a supported demo role."}), 400
+
+    user = User.query.filter_by(email=account["email"]).first()
+    if user is None:
+        user = User(
+            email=account["email"],
+            full_name=account["full_name"],
+            organization_name="DPCC Local Test Organisation",
+            role=role,
+        )
+        user.set_password(secrets.token_urlsafe(32))
+        try:
+            db.session.add(user)
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("Unable to provision local DPCC demo account")
+            return jsonify({"error": "The local demo account could not be prepared."}), 500
+    elif user.role != role or not user.is_active:
+        return jsonify({
+            "error": "The reserved demo account exists but is inactive or has a different role. An administrator must review it."
+        }), 409
 
     login_user(user, remember=False, fresh=True)
     session["api_csrf_token"] = secrets.token_urlsafe(32)
