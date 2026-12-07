@@ -260,6 +260,7 @@ class ApiAuthenticationTestCase(unittest.TestCase):
     def test_super_admin_can_update_deactivate_and_reactivate_admin_accounts(self):
         super_admin = self.create_account("root@example.org", "super_admin")
         admin = self.create_account("managed-admin@example.org", "admin")
+        self.create_account("backup-admin@example.org", "admin")
         token = self.login_as(super_admin)
 
         update_response = self.client.put(
