@@ -69,17 +69,22 @@ class User(db.Model, UserMixin):
         db.Integer, db.ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True
     )
     role = db.Column(db.String(20), default="user", nullable=False)
+    is_active = db.Column(db.Boolean, default=True, nullable=False, index=True)
+    deactivated_at = db.Column(db.DateTime, nullable=True)
     created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
 
     organization = db.relationship("Organization", back_populates="users")
+    # Retained records must never be deleted as a side effect of account removal.
+    # RESTRICT foreign keys plus passive_deletes leave the database to reject
+    # destructive user deletion; routine account closure uses deactivation.
     documents = db.relationship(
-        "Document", backref="owner", lazy=True, cascade="all, delete-orphan"
+        "Document", backref="owner", lazy=True, passive_deletes="all"
     )
     analyses = db.relationship(
-        "Analysis", backref="user", lazy=True, cascade="all, delete-orphan"
+        "Analysis", backref="user", lazy=True, passive_deletes="all"
     )
     conversations = db.relationship(
-        "Conversation", backref="user", lazy=True, cascade="all, delete-orphan"
+        "Conversation", backref="user", lazy=True, passive_deletes="all"
     )
     initiated_payments = db.relationship("PaymentTransaction", back_populates="user", lazy=True)
     audit_events = db.relationship("AuditEvent", back_populates="actor", lazy=True)
@@ -89,6 +94,17 @@ class User(db.Model, UserMixin):
 
     def check_password(self, password):
         return check_password_hash(self.password_hash, password)
+
+    def deactivate(self):
+        """Disable sign-in while preserving all account-linked records."""
+        if self.is_active:
+            self.is_active = False
+            self.deactivated_at = _utcnow()
+
+    def reactivate(self):
+        """Restore sign-in without changing retained historical records."""
+        self.is_active = True
+        self.deactivated_at = None
 
     @property
     def is_admin(self):
@@ -106,7 +122,7 @@ class Document(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(
-        db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=True
+        db.Integer, db.ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
     )
     organization_id = db.Column(
         db.Integer, db.ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True,
@@ -123,8 +139,9 @@ class Document(db.Model):
     created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
 
     organization = db.relationship("Organization", back_populates="documents")
+    # Deleting a source document must not delete historical analysis reports.
     analyses = db.relationship(
-        "Analysis", backref="document", lazy=True, cascade="all, delete-orphan"
+        "Analysis", backref="document", lazy=True, passive_deletes="all"
     )
     external_policy_evidence = db.relationship(
         "AssessmentPolicyEvidence", back_populates="document", lazy=True
@@ -144,7 +161,7 @@ class Analysis(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(
-        db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        db.Integer, db.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
     )
     # Nullable so a future migrated legacy analysis can represent a no-policy assessment.
     document_id = db.Column(
@@ -171,13 +188,15 @@ class Conversation(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(
-        db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        db.Integer, db.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
     )
     topic = db.Column(db.String(200), nullable=False, default="Policy Q&As")
     created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
 
+    # Consultation messages are retained; deleting a conversation with messages
+    # is rejected by the database rather than cascading into the message history.
     messages = db.relationship(
-        "ChatMessage", backref="conversation", lazy=True, cascade="all, delete-orphan"
+        "ChatMessage", backref="conversation", lazy=True, passive_deletes="all"
     )
 
 
@@ -188,7 +207,7 @@ class ChatMessage(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     conversation_id = db.Column(
-        db.Integer, db.ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False
+        db.Integer, db.ForeignKey("conversations.id", ondelete="RESTRICT"), nullable=False
     )
     sender = db.Column(db.String(20), nullable=False)
     text = db.Column(db.Text, nullable=False)
