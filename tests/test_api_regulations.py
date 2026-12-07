@@ -81,6 +81,21 @@ class RegulatoryApiTestCase(unittest.TestCase):
         self.assertEqual(compared.status_code, 201, compared.get_json())
         proposal_id = compared.get_json()["proposal"]["id"]
 
+        revised = self.client.post(
+            f"/api/admin/regulations/checklists/{proposal_id}/revise",
+            json={"items": [{
+                "criterion_id": "PRIV-001",
+                "title": "Lawful and transparent processing",
+                "requirement": "Document the applicable lawful basis and provide clear information to data subjects.",
+                "legal_reference": "Administrator-verified source reference",
+                "policy_type": "both",
+                "risk_level": "high",
+                "weight": 10,
+            }]},
+            headers=self.headers(),
+        )
+        self.assertEqual(revised.status_code, 200, revised.get_json())
+
         source_review = self.client.post(
             f"/api/admin/regulations/{source_id}/review",
             json={"decision": "approve", "notes": "Source checked against the official publication."},
@@ -173,6 +188,55 @@ class RegulatoryApiTestCase(unittest.TestCase):
         self.assertTrue(proposal["proposal"])
         self.assertIn("not legal interpretation", response.get_json()["notice"])
         self.assertEqual(RegulatoryChecklistVersion.query.count(), 1)
+
+
+    def test_extracted_text_diff_cannot_be_approved_as_an_assessment_checklist(self):
+        self.sign_in()
+        uploaded = self.upload_source()
+        source_id = uploaded.get_json()["source"]["id"]
+        compared = self.client.post(
+            f"/api/admin/regulations/{source_id}/compare",
+            headers=self.headers(),
+        )
+        proposal_id = compared.get_json()["proposal"]["id"]
+        response = self.client.post(
+            f"/api/admin/regulations/checklists/{proposal_id}/review",
+            json={"decision": "approve"},
+            headers=self.headers(),
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(
+            db.session.get(RegulatoryChecklistVersion, proposal_id).status,
+            "proposed",
+        )
+
+    def test_checklist_revision_requires_source_reference_and_valid_weights(self):
+        self.sign_in()
+        uploaded = self.upload_source()
+        source_id = uploaded.get_json()["source"]["id"]
+        compared = self.client.post(
+            f"/api/admin/regulations/{source_id}/compare",
+            headers=self.headers(),
+        )
+        proposal_id = compared.get_json()["proposal"]["id"]
+        response = self.client.post(
+            f"/api/admin/regulations/checklists/{proposal_id}/revise",
+            json={"items": [{
+                "criterion_id": "BAD-001",
+                "title": "Missing legal reference",
+                "requirement": "A clear requirement.",
+                "legal_reference": "",
+                "policy_type": "both",
+                "risk_level": "high",
+                "weight": 10,
+            }]},
+            headers=self.headers(),
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            db.session.get(RegulatoryChecklistVersion, proposal_id).generated_by,
+            "deterministic_diff",
+        )
 
     def test_source_cannot_activate_without_source_and_checklist_approval(self):
         self.sign_in()

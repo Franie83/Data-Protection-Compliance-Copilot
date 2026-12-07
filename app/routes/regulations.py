@@ -6,6 +6,7 @@ explicitly activates both the source and its checklist snapshot.
 """
 import difflib
 import hashlib
+import hmac
 import os
 import uuid
 from datetime import date, datetime, timezone
@@ -41,7 +42,7 @@ def _admin_denial():
 def _csrf_valid():
     expected = session.get("api_csrf_token", "")
     supplied = request.headers.get("X-CSRF-Token", "")
-    return bool(expected and supplied and expected == supplied)
+    return bool(expected and supplied and hmac.compare_digest(expected, supplied))
 
 
 def _instrument_name(key):
@@ -173,8 +174,16 @@ def _make_change_proposal(source, previous):
     existing = RegulatoryChecklistVersion.query.filter_by(
         source_version_id=source.id, version_label=label
     ).first()
-    if existing:
+    if existing and existing.status != "rejected":
         return existing
+    if existing and existing.status == "rejected":
+        sequence = 2
+        while RegulatoryChecklistVersion.query.filter_by(
+            source_version_id=source.id,
+            version_label=f"{label[:72]}-{sequence}",
+        ).first():
+            sequence += 1
+        label = f"{label[:72]}-{sequence}"
 
     proposal = RegulatoryChecklistVersion(
         source_version_id=source.id,
@@ -447,6 +456,81 @@ def api_review_regulatory_source(source_id):
     return jsonify({"source": _source_payload(source)})
 
 
+def _validate_checklist_items(items):
+    if not isinstance(items, list) or not items or len(items) > 500:
+        return "Provide between 1 and 500 assessment checklist criteria."
+    allowed_policy_types = {
+        "external_privacy_policy",
+        "internal_data_protection_policy",
+        "both",
+    }
+    allowed_risks = {"high", "medium", "low"}
+    seen_ids = set()
+    for item in items:
+        if not isinstance(item, dict):
+            return "Every checklist criterion must be an object."
+        criterion_id = str(item.get("criterion_id", "")).strip()
+        title = str(item.get("title", "")).strip()
+        requirement = str(item.get("requirement", "")).strip()
+        legal_reference = str(item.get("legal_reference", "")).strip()
+        policy_type = item.get("policy_type")
+        risk_level = str(item.get("risk_level", "")).strip().lower()
+        weight = item.get("weight")
+        if not criterion_id or len(criterion_id) > 80 or criterion_id in seen_ids:
+            return "Each criterion needs a unique identifier of at most 80 characters."
+        if not title or len(title) > 200:
+            return "Each criterion needs a title of at most 200 characters."
+        if not requirement or len(requirement) > 4000:
+            return "Each criterion needs a requirement of at most 4000 characters."
+        if not legal_reference or len(legal_reference) > 250:
+            return "Each criterion needs a source-grounded legal reference of at most 250 characters."
+        if policy_type not in allowed_policy_types:
+            return "policy_type must be external_privacy_policy, internal_data_protection_policy, or both."
+        if risk_level not in allowed_risks:
+            return "risk_level must be high, medium, or low."
+        if isinstance(weight, bool) or not isinstance(weight, int) or not 1 <= weight <= 100:
+            return "Each criterion weight must be an integer from 1 to 100."
+        seen_ids.add(criterion_id)
+    return None
+
+
+@bp.post("/admin/regulations/checklists/<int:checklist_id>/revise")
+def api_revise_regulatory_checklist(checklist_id):
+    """Convert extracted change segments into explicit, traceable assessment criteria."""
+    denied = _admin_denial()
+    if denied:
+        return denied
+    if not _csrf_valid():
+        return jsonify({"error": "Missing or invalid CSRF token."}), 400
+
+    checklist = db.session.get(RegulatoryChecklistVersion, checklist_id)
+    if checklist is None:
+        return jsonify({"error": "Checklist proposal not found."}), 404
+    if checklist.status != "proposed":
+        return jsonify({"error": "Only proposed checklist versions can be revised."}), 409
+
+    data = request.get_json(silent=True) or {}
+    items = data.get("items")
+    validation_error = _validate_checklist_items(items)
+    if validation_error:
+        return jsonify({"error": validation_error}), 400
+
+    checklist.set_checklist(items)
+    checklist.generated_by = "admin_reviewed"
+    checklist.change_summary = (
+        f"{checklist.change_summary or ''}\n"
+        "Assessment criteria were authored/revised by an administrator and require a separate approval decision."
+    ).strip()
+    source = checklist.source_version
+    _audit("regulatory_checklist_revised", source, {
+        "checklist_version_id": checklist.id,
+        "criterion_count": len(items),
+        "generated_by": checklist.generated_by,
+    })
+    db.session.commit()
+    return jsonify({"checklist": _checklist_payload(checklist)})
+
+
 @bp.post("/admin/regulations/checklists/<int:checklist_id>/review")
 def api_review_regulatory_checklist(checklist_id):
     """Approve or reject a proposed checklist snapshot without activating it."""
@@ -466,6 +550,10 @@ def api_review_regulatory_checklist(checklist_id):
         return jsonify({"error": "Decision must be approve or reject."}), 400
     if checklist.status != "proposed":
         return jsonify({"error": "Only proposed checklist versions can be reviewed."}), 409
+    if decision == "approve" and checklist.generated_by != "admin_reviewed":
+        return jsonify({
+            "error": "Extracted text differences are not assessment criteria. Revise the proposal into source-grounded checklist criteria before approval."
+        }), 409
     if decision == "reject" and not notes:
         return jsonify({"error": "A reason is required when rejecting a checklist proposal."}), 400
 
