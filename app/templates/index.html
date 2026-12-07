@@ -1,121 +1,98 @@
 {% extends "base.html" %}
 
-{% block title %}Nigeria Data Protection Compliance Report/Certificate Generator | AI-Powered Data Protection Audits{% endblock %}
+{% block title %}Data Protection Compliance Copilot | NDPA 2023 & GAID 2025{% endblock %}
 
 {% block content %}
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-    
-    <!-- Hero Banner Landing Section -->
-    <div class="bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-950 text-white rounded-3xl p-8 sm:p-14 mb-12 shadow-xl relative overflow-hidden border border-slate-800">
-        <!-- Abstract gradient mesh overlay for visual craftsmanship -->
+    <section class="bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-950 text-white rounded-3xl p-8 sm:p-14 mb-12 shadow-xl relative overflow-hidden border border-slate-800">
         <div class="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(16,185,129,0.08),transparent_50%)]"></div>
         <div class="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-emerald-500/30 to-transparent"></div>
-        
+
         <div class="relative z-10 max-w-3xl">
             <span class="inline-flex items-center space-x-1.5 bg-emerald-500/10 text-emerald-400 text-xs font-mono px-3 py-1 rounded-full border border-emerald-500/20 mb-6">
-                <span>●</span> <span>Administration & Public/Private Sector Ready</span>
+                <span>●</span> <span>For organisations across Nigeria</span>
             </span>
             <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight mb-6">
-                Automate Your Organization's <span class="bg-gradient-to-r from-emerald-400 via-teal-300 to-indigo-300 bg-clip-text text-transparent">Data Proteection Compliance Audits</span> in Seconds
+                Data Protection Compliance Copilot
             </h1>
             <p class="text-base sm:text-lg text-slate-300 mb-8 leading-relaxed">
-                Know your Organisation Data compliance level. Easily upload policies, compare workflows against Nigerian legal frameworks, find omissions, and export board-ready remediation audits.
+                Assess your organisation's data protection practices against the Nigeria Data Protection Act 2023 and the General Application and Implementation Directive 2025. Identify policy gaps, understand risks, and receive practical, evidence-grounded corrective actions.
             </p>
             <div class="flex flex-col sm:flex-row items-stretch sm:items-center space-y-3 sm:space-y-0 sm:space-x-4">
                 {% if current_user.is_authenticated %}
                     <a href="{{ url_for('analysis.form') }}" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-bold text-center px-6 py-3.5 rounded-lg shadow-lg hover:shadow-emerald-500/10 transition">
-                        Run New Policy Check
+                        Start an Assessment
                     </a>
                     <a href="{{ url_for('chat.index') }}" class="bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold text-center border border-slate-700 px-6 py-3.5 rounded-lg transition">
-                        Chat Copilot
+                        Ask the Copilot
                     </a>
                 {% else %}
                     <a href="{{ url_for('auth.register') }}" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-bold text-center px-6 py-3.5 rounded-lg shadow-lg hover:shadow-emerald-500/10 transition">
-                        Register Free Account
+                        Create an Account
                     </a>
                     <a href="{{ url_for('auth.login') }}" class="bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold text-center border border-slate-700 px-6 py-3.5 rounded-lg transition">
-                        Sign In to Dashboard
+                        Sign In
                     </a>
                 {% endif %}
             </div>
         </div>
-    </div>
+    </section>
 
-    <!-- Targeted Frameworks Three Bento-Grid Grid -->
-    <div class="mb-16">
+    <section class="mb-16">
         <div class="text-center max-w-2xl mx-auto mb-10">
-            <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Governing Regulatory Frameworks</h2>
-            <p class="text-sm text-slate-500 mt-2">The Copilot actively cross-references and evaluates internal policy compliance against three prime statutory instruments.</p>
+            <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">Assessment Regulatory Frameworks</h2>
+            <p class="text-sm text-slate-500 mt-2">The assessment benchmark is focused on these two Nigerian data protection instruments.</p>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <!-- Framework 1: Edo State Digital Policy -->
-            <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm hover:shadow-md hover:border-slate-300 transition flex flex-col justify-between">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <article class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex flex-col justify-between">
                 <div>
-                    <div class="h-10 w-10 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 flex items-center justify-center font-bold text-lg mb-4">EDO</div>
-                    <h3 class="text-lg font-bold text-slate-900">Edo State Digital Policy</h3>
-                    <p class="text-xs text-slate-500 mt-1 mb-4">Official subnational framework governing public administrative records, citizen digital identity protection, metadata classification, and cloud localization targets inside Edo State ministries and aligned partners.</p>
-                </div>
-                <div class="border-t border-slate-100 pt-3 text-[11px] font-mono text-emerald-600 font-semibold uppercase tracking-wider flex items-center space-x-2">
-                    <span>⚡ Persistent Local Storage Checks</span>
-                </div>
-            </div>
-
-            <!-- Framework 2: NDPA 2023 -->
-            <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm hover:shadow-md hover:border-slate-300 transition flex flex-col justify-between">
-                <div>
-                    <div class="h-10 w-10 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 flex items-center justify-center font-bold text-lg mb-4">NDP</div>
+                    <div class="h-10 w-10 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 flex items-center justify-center font-bold text-lg mb-4">NDPA</div>
                     <h3 class="text-lg font-bold text-slate-900">Nigeria Data Protection Act 2023</h3>
-                    <p class="text-xs text-slate-500 mt-1 mb-4">The national statutory law defining strict lawful processing principles, appointing Data Protection Officers (DPOs), mandating Data Privacy Impact Assessments (DPIAs), and creating the Nigeria Data Protection Commission (NDPC) as regulator.</p>
+                    <p class="text-sm text-slate-600 mt-2 mb-4">The principal Nigerian legislation governing the processing of personal data and the responsibilities of data controllers and data processors.</p>
                 </div>
-                <div class="border-t border-slate-100 pt-3 text-[11px] font-mono text-indigo-600 font-semibold uppercase tracking-wider flex items-center space-x-2">
-                    <span>⚡ Legal Processing Bases & DPIA Safeguards</span>
+                <div class="border-t border-slate-100 pt-3 text-xs font-semibold uppercase tracking-wider text-indigo-600">
+                    Primary legislation
                 </div>
-            </div>
+            </article>
 
-            <!-- Framework 3: NDPR 2019 -->
-            <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm hover:shadow-md hover:border-slate-300 transition flex flex-col justify-between">
+            <article class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm flex flex-col justify-between">
                 <div>
-                    <div class="h-10 w-10 rounded-lg bg-teal-500/10 border border-teal-500/20 text-teal-600 flex items-center justify-center font-bold text-lg mb-4">NDR</div>
-                    <h3 class="text-lg font-bold text-slate-900">Nigeria Data Protection Regulation</h3>
-                    <p class="text-xs text-slate-500 mt-1 mb-4">The historical foundation of data privacy codification in Nigeria, outlining data subject rights, public dissemination formats for privacy rules, and annual external audit files submission quotas.</p>
+                    <div class="h-10 w-10 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 flex items-center justify-center font-bold text-lg mb-4">GAID</div>
+                    <h3 class="text-lg font-bold text-slate-900">General Application and Implementation Directive 2025</h3>
+                    <p class="text-sm text-slate-600 mt-2 mb-4">The implementation directive used alongside the NDPA to guide practical interpretation and implementation of data protection requirements.</p>
                 </div>
-                <div class="border-t border-slate-100 pt-3 text-[11px] font-mono text-teal-600 font-semibold uppercase tracking-wider flex items-center space-x-2">
-                    <span>⚡ Annual Filing & Public Notices Audit</span>
+                <div class="border-t border-slate-100 pt-3 text-xs font-semibold uppercase tracking-wider text-emerald-600">
+                    Implementation guidance
                 </div>
-            </div>
+            </article>
         </div>
-    </div>
+    </section>
 
-    <!-- Features Workflow Pipeline -->
-    <div class="bg-slate-900 text-white rounded-2xl p-8 sm:p-12 mb-16 border border-slate-800">
-        <h2 class="text-2xl sm:text-3xl font-extrabold text-center mb-10">How Nigeria Data Protection Compliance Report/Certificate Generator Works</h2>
-        
-        <div class="grid grid-cols-1 sm:grid-cols-4 gap-8 relative">
-            <div class="text-center relative">
+    <section class="bg-slate-900 text-white rounded-2xl p-8 sm:p-12 mb-16 border border-slate-800">
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-center mb-10">How the Copilot Works</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-8">
+            <div class="text-center">
                 <div class="h-12 w-12 bg-slate-800 text-emerald-400 rounded-full border border-slate-700 font-extrabold text-lg flex items-center justify-center mx-auto mb-4">1</div>
-                <h4 class="text-sm font-bold">Upload Policy</h4>
-                <p class="text-xs text-slate-400 mt-2">DPOs import company workspace policy guidelines in standard PDF or Word DOCX formats.</p>
+                <h4 class="text-sm font-bold">Provide Your Policies</h4>
+                <p class="text-xs text-slate-400 mt-2">Upload your External Privacy Policy and Internal Data Protection Policy, or indicate that either policy does not yet exist.</p>
             </div>
-            
-            <div class="text-center relative">
+            <div class="text-center">
                 <div class="h-12 w-12 bg-slate-800 text-emerald-400 rounded-full border border-slate-700 font-extrabold text-lg flex items-center justify-center mx-auto mb-4">2</div>
-                <h4 class="text-sm font-bold">Processing</h4>
-                <p class="text-xs text-slate-400 mt-2">System Parses textual structures, mapping themes to target legal compliance frameworks.</p>
+                <h4 class="text-sm font-bold">Assess Compliance</h4>
+                <p class="text-xs text-slate-400 mt-2">Evaluate available evidence against the applicable NDPA and GAID requirements.</p>
             </div>
-            
-            <div class="text-center relative">
+            <div class="text-center">
                 <div class="h-12 w-12 bg-slate-800 text-emerald-400 rounded-full border border-slate-700 font-extrabold text-lg flex items-center justify-center mx-auto mb-4">3</div>
-                <h4 class="text-sm font-bold">Consultative Chat</h4>
-                <p class="text-xs text-slate-400 mt-2">Chat with a dedicated legal Bot to resolve ambiguous legal compliance criteria in real-time.</p>
+                <h4 class="text-sm font-bold">Understand the Gaps</h4>
+                <p class="text-xs text-slate-400 mt-2">Review policy-specific findings, compliance risks, and corrective actions linked to regulatory sources.</p>
             </div>
-
-            <div class="text-center relative">
+            <div class="text-center">
                 <div class="h-12 w-12 bg-slate-800 text-emerald-400 rounded-full border border-slate-700 font-extrabold text-lg flex items-center justify-center mx-auto mb-4">4</div>
-                <h4 class="text-sm font-bold">Export Audit</h4>
-                <p class="text-xs text-slate-400 mt-2">Instantly compile a professional printable ReportLab PDF audit to share with top executives.</p>
+                <h4 class="text-sm font-bold">Generate Your Report</h4>
+                <p class="text-xs text-slate-400 mt-2">Produce a structured assessment report to support remediation and management oversight.</p>
             </div>
         </div>
-    </div>
+    </section>
 </div>
 {% endblock %}
