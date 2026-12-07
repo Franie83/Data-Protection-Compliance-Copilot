@@ -38,6 +38,12 @@ class Config:
     GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
     AI_PROVIDER = os.getenv("AI_PROVIDER", "auto").strip().lower()
 
+    # Quick-access demo authentication is additionally guarded by DEBUG and
+    # loopback-only request checks in the API. Production always has DEBUG=False.
+    ENABLE_DEMO_LOGINS = os.getenv(
+        "ENABLE_DEMO_LOGINS", "true"
+    ).strip().lower() in {"1", "true", "yes", "on"}
+
     INSTANCE_FOLDER = _absolute_path("INSTANCE_FOLDER", BASE_DIR / "instance")
     UPLOAD_FOLDER = _absolute_path("UPLOAD_FOLDER", BASE_DIR / "uploads")
     REGULATIONS_FOLDER = _absolute_path(
