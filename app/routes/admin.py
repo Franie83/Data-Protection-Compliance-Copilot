@@ -1,4 +1,6 @@
 import os
+import secrets
+import hmac
 
 from flask import (
     Blueprint,
@@ -9,6 +11,7 @@ from flask import (
     flash,
     abort,
     current_app,
+    session,
 )
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
@@ -19,6 +22,14 @@ from app.services.document_parser import DocumentParser
 from app.services.vector_store import VectorStoreManager
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
+
+
+def _require_account_csrf():
+    """Reject cross-site or forged account-management POST requests."""
+    expected = session.get("account_management_csrf")
+    supplied = request.form.get("csrf_token", "")
+    if not expected or not supplied or not hmac.compare_digest(expected, supplied):
+        abort(400, description="Invalid or missing account-management security token.")
 
 
 @bp.before_request
@@ -34,16 +45,22 @@ def users():
     """List user accounts and their activation state."""
     accounts = User.query.order_by(User.created_at.desc(), User.id.desc()).all()
     active_admin_count = User.query.filter_by(role="admin", is_active=True).count()
+    csrf_token = session.get("account_management_csrf")
+    if not csrf_token:
+        csrf_token = secrets.token_urlsafe(32)
+        session["account_management_csrf"] = csrf_token
     return render_template(
         "admin/users.html",
         accounts=accounts,
         active_admin_count=active_admin_count,
+        csrf_token=csrf_token,
     )
 
 
 @bp.route("/users/<int:user_id>/deactivate", methods=["POST"])
 def deactivate_user(user_id):
     """Deactivate an account without deleting its records or history."""
+    _require_account_csrf()
     target = User.query.get_or_404(user_id)
 
     if target.id == current_user.id:
@@ -98,6 +115,7 @@ def deactivate_user(user_id):
 @bp.route("/users/<int:user_id>/reactivate", methods=["POST"])
 def reactivate_user(user_id):
     """Reactivate an account while preserving all retained historical records."""
+    _require_account_csrf()
     target = User.query.get_or_404(user_id)
 
     if target.is_active:

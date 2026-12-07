@@ -39,6 +39,12 @@ class AdminAccountManagementTestCase(unittest.TestCase):
             data={"email": email, "password": "SecurePassword2026"},
         )
 
+    def post_account_action(self, url):
+        self.client.get("/admin/users")
+        with self.client.session_transaction() as session:
+            token = session.get("account_management_csrf")
+        return self.client.post(url, data={"csrf_token": token})
+
     def test_admin_can_view_account_management(self):
         self.sign_in()
         response = self.client.get("/admin/users")
@@ -48,7 +54,7 @@ class AdminAccountManagementTestCase(unittest.TestCase):
 
     def test_admin_can_deactivate_account_and_audit_action(self):
         self.sign_in()
-        response = self.client.post(f"/admin/users/{self.user.id}/deactivate")
+        response = self.post_account_action(f"/admin/users/{self.user.id}/deactivate")
         self.assertEqual(response.status_code, 302)
         db.session.refresh(self.user)
         self.assertFalse(self.user.is_active)
@@ -68,7 +74,7 @@ class AdminAccountManagementTestCase(unittest.TestCase):
         db.session.commit()
         self.sign_in()
 
-        response = self.client.post(f"/admin/users/{self.user.id}/reactivate")
+        response = self.post_account_action(f"/admin/users/{self.user.id}/reactivate")
         self.assertEqual(response.status_code, 302)
         db.session.refresh(self.user)
         self.assertTrue(self.user.is_active)
@@ -82,9 +88,16 @@ class AdminAccountManagementTestCase(unittest.TestCase):
         self.assertEqual(event.actor_id, self.admin.id)
         self.assertTrue(event.details["new_is_active"])
 
+    def test_account_actions_reject_missing_csrf_token(self):
+        self.sign_in()
+        response = self.client.post(f"/admin/users/{self.user.id}/deactivate")
+        self.assertEqual(response.status_code, 400)
+        db.session.refresh(self.user)
+        self.assertTrue(self.user.is_active)
+
     def test_admin_cannot_deactivate_own_account(self):
         self.sign_in()
-        response = self.client.post(f"/admin/users/{self.admin.id}/deactivate")
+        response = self.post_account_action(f"/admin/users/{self.admin.id}/deactivate")
         self.assertEqual(response.status_code, 302)
         db.session.refresh(self.admin)
         self.assertTrue(self.admin.is_active)
@@ -105,8 +118,8 @@ class AdminAccountManagementTestCase(unittest.TestCase):
 
     def test_repeated_deactivation_does_not_create_duplicate_audit_event(self):
         self.sign_in()
-        self.client.post(f"/admin/users/{self.user.id}/deactivate")
-        self.client.post(f"/admin/users/{self.user.id}/deactivate")
+        self.post_account_action(f"/admin/users/{self.user.id}/deactivate")
+        self.post_account_action(f"/admin/users/{self.user.id}/deactivate")
         self.assertEqual(
             AuditEvent.query.filter_by(event_type="account_deactivated").count(),
             1,
