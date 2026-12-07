@@ -1,3 +1,4 @@
+import io
 import os
 import tempfile
 import unittest
@@ -132,6 +133,34 @@ class DocumentApiTestCase(unittest.TestCase):
         response = self.client.delete(f"/api/documents/{document_id}")
         self.assertEqual(response.status_code, 400)
         self.assertEqual(db.session.get(Document, document_id).status, "processed")
+
+
+    def test_multipart_upload_is_parsed_and_persisted(self):
+        self.sign_in()
+        response = self.client.post(
+            "/api/documents",
+            data={
+                "file": (io.BytesIO(b"Privacy policy\nPurpose limitation"), "privacy.csv"),
+                "policy_type": "external_privacy_policy",
+            },
+            headers=self.headers(),
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(response.status_code, 201)
+        payload = response.get_json()
+        self.assertIn("Purpose limitation", payload["content"])
+        self.assertEqual(payload["policy_type"], "external_privacy_policy")
+        record = db.session.get(Document, payload["id"])
+        self.assertTrue(os.path.isfile(record.filepath))
+        self.assertEqual(record.status, "processed")
+
+    def test_archived_documents_are_hidden_from_active_workspace_list(self):
+        self.sign_in()
+        document_id = self.create_document().get_json()["id"]
+        with patch("app.routes.api.VectorStoreManager.archive_document_records", return_value=True):
+            response = self.client.delete(f"/api/documents/{document_id}", headers=self.headers())
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get("/api/documents").get_json(), [])
 
     def test_administrator_can_list_documents_from_all_accounts(self):
         self.sign_in()

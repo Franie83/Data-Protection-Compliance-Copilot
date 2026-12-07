@@ -187,7 +187,9 @@ def api_list_documents():
     if not current_user.is_authenticated:
         return jsonify({"error": "Authentication is required."}), 401
 
-    documents = _document_access_query().order_by(
+    documents = _document_access_query().filter(
+        Document.status != "archived"
+    ).order_by(
         Document.created_at.desc(), Document.id.desc()
     ).all()
     return jsonify([_document_payload(document) for document in documents])
