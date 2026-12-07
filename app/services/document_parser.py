@@ -1,156 +1,195 @@
+import csv
 import os
-import re
+import shutil
+from io import BytesIO
+from pathlib import Path
+
+import fitz
 import pdfplumber
-import PyPDF2
+import pytesseract
+import xlrd
 from docx import Document as DocxDocument
+from openpyxl import load_workbook
+from PIL import Image
+
 
 class DocumentParser:
-    """Core document ingestion and text extraction service."""
+    """Extract text from supported policy and regulatory document formats."""
 
-    @staticmethod
-    def allowed_file(filename):
-        """Verifies if the uploaded document has an approved extension type."""
-        return '.' in filename and filename.rsplit('.', 1)[1].lower() in {'pdf', 'docx'}
+    ALLOWED_EXTENSIONS = {"pdf", "docx", "xlsx", "xls", "csv"}
+
+    @classmethod
+    def allowed_file(cls, filename):
+        """Return whether a filename uses a supported document extension."""
+        return Path(filename or "").suffix.lower().lstrip(".") in cls.ALLOWED_EXTENSIONS
 
     @classmethod
     def extract_text(cls, filepath):
-        """Dispatches files to correct parser based on physical file extension."""
-        if not os.path.exists(filepath):
-            raise FileNotFoundError(f"Selected file not found: {filepath}")
+        """Extract text by file type; an empty document returns an empty string."""
+        path = Path(filepath)
+        if not path.is_file():
+            raise FileNotFoundError("The selected document could not be found.")
 
-        ext = filepath.rsplit('.', 1)[1].lower()
-        if ext == 'pdf':
-            return cls._parse_pdf(filepath)
-        elif ext == 'docx':
-            return cls._parse_docx(filepath)
-        else:
-            raise ValueError(f"Unsupported file extension type: .{ext}")
+        extension = path.suffix.lower()
+        if extension == ".pdf":
+            return cls._parse_pdf(str(path))
+        if extension == ".docx":
+            return cls._parse_docx(str(path))
+        if extension == ".xlsx":
+            return cls._parse_xlsx(str(path))
+        if extension == ".xls":
+            return cls._parse_xls(str(path))
+        if extension == ".csv":
+            return cls._parse_csv(str(path))
+        raise ValueError(f"Unsupported document format: {extension or '(no extension)'}")
 
     @classmethod
     def _parse_pdf(cls, filepath):
-        """Parses PDF text contents using multiple strategies."""
-        extracted_text = []
-        
-        # ----- Strategy 1: pdfplumber with layout preservation -----
-        try:
-            with pdfplumber.open(filepath) as pdf:
-                for idx, page in enumerate(pdf.pages):
-                    # Try normal extraction first
-                    text = page.extract_text()
-                    if not text:
-                        # If normal fails, try extracting words and reconstructing
-                        words = page.extract_words(
-                            x_tolerance=3,
-                            y_tolerance=3,
-                            keep_blank_chars=False,
-                            use_text_flow=True
-                        )
-                        if words:
-                            # Reconstruct text line by line
-                            lines = {}
-                            for w in words:
-                                y = round(w['top'], 1)
-                                lines.setdefault(y, []).append((w['x0'], w['text']))
-                            for y in sorted(lines.keys()):
-                                line = ' '.join([text for _, text in sorted(lines[y])])
-                                if line:
-                                    extracted_text.append(f"--- [Page {idx + 1}] ---\n{line}")
-                    else:
-                        extracted_text.append(f"--- [Page {idx + 1}] ---\n{text}")
-            
-            combined = "\n\n".join(extracted_text).strip()
-            if combined:
-                print(f"[PDF] Extracted {len(combined)} characters using pdfplumber")
-                return combined
-        except Exception as e:
-            print(f"[PDF] pdfplumber failed: {e}")
+        """Extract selectable PDF text and OCR scanned pages that lack text."""
+        page_texts = []
+        ocr_enabled = os.getenv("OCR_ENABLED", "true").strip().lower() in {
+            "1", "true", "yes", "on"
+        }
+        tesseract_cmd = os.getenv("TESSERACT_CMD")
+        if tesseract_cmd:
+            pytesseract.pytesseract.tesseract_cmd = tesseract_cmd
 
-        # ----- Strategy 2: PyPDF2 fallback -----
         try:
-            fallback_text = []
-            with open(filepath, 'rb') as f:
-                reader = PyPDF2.PdfReader(f)
-                for idx, page in enumerate(reader.pages):
-                    text = page.extract_text()
-                    if text and text.strip():
-                        fallback_text.append(f"--- [Page {idx + 1}] ---\n{text}")
-            combined = "\n\n".join(fallback_text).strip()
-            if combined:
-                print(f"[PDF] Extracted {len(combined)} characters using PyPDF2")
-                return combined
-        except Exception as e:
-            print(f"[PDF] PyPDF2 failed: {e}")
+            with fitz.open(filepath) as pdf:
+                for index, page in enumerate(pdf):
+                    text = (page.get_text("text") or "").strip()
+                    if not text and ocr_enabled:
+                        if not shutil.which(pytesseract.pytesseract.tesseract_cmd) and not Path(
+                            pytesseract.pytesseract.tesseract_cmd
+                        ).is_file():
+                            raise RuntimeError(
+                                "This PDF contains scanned pages, but the Tesseract OCR "
+                                "engine is not installed or configured."
+                            )
+                        pixmap = page.get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
+                        image = Image.open(BytesIO(pixmap.tobytes("png")))
+                        text = pytesseract.image_to_string(
+                            image, lang=os.getenv("OCR_LANGUAGE", "eng")
+                        ).strip()
+                    if text:
+                        page_texts.append(f"--- [Page {index + 1}] ---\n{text}")
+        except RuntimeError:
+            raise
+        except Exception as exc:
+            # pdfplumber is a secondary text extraction route for PDFs PyMuPDF
+            # cannot read. It does not replace OCR for scanned pages.
+            try:
+                with pdfplumber.open(filepath) as pdf:
+                    for index, page in enumerate(pdf.pages):
+                        text = (page.extract_text() or "").strip()
+                        if text:
+                            page_texts.append(f"--- [Page {index + 1}] ---\n{text}")
+            except Exception as fallback_exc:
+                raise RuntimeError(
+                    "The PDF could not be read. Check that it is a valid, "
+                    "unpassworded PDF file."
+                ) from fallback_exc
 
-        # ----- Strategy 3: Raw text heuristic (for simple text-based PDFs) -----
+        return "\n\n".join(page_texts).strip()
+
+    @staticmethod
+    def _parse_docx(filepath):
+        """Extract Word paragraphs, tables, headers and footers."""
+        doc = DocxDocument(filepath)
+        blocks = []
+
+        for paragraph in doc.paragraphs:
+            value = paragraph.text.strip()
+            if value:
+                blocks.append(value)
+
+        for table_index, table in enumerate(doc.tables, start=1):
+            blocks.append(f"[Table {table_index}]")
+            for row in table.rows:
+                values = [cell.text.strip().replace("\n", " ") for cell in row.cells]
+                if any(values):
+                    blocks.append(" | ".join(values))
+
+        for section_index, section in enumerate(doc.sections, start=1):
+            for label, part in (
+                ("Header", section.header),
+                ("Footer", section.footer),
+            ):
+                values = [p.text.strip() for p in part.paragraphs if p.text.strip()]
+                if values:
+                    blocks.append(f"[Section {section_index} {label}]")
+                    blocks.extend(values)
+
+        return "\n\n".join(blocks).strip()
+
+    @staticmethod
+    def _parse_xlsx(filepath):
+        """Extract cell values from every worksheet in an XLSX workbook."""
+        workbook = load_workbook(filepath, read_only=True, data_only=True)
+        blocks = []
         try:
-            with open(filepath, 'rb') as f:
-                raw = f.read().decode('latin-1', errors='ignore')
-                matches = re.findall(r'\([^)]*\)', raw)
-                if matches:
-                    text = '\n'.join([m[1:-1] for m in matches if len(m) > 2])
-                    if text.strip():
-                        print(f"[PDF] Extracted {len(text)} characters using raw text heuristic")
-                        return text
-        except Exception as e:
-            print(f"[PDF] Raw text heuristic failed: {e}")
+            for sheet in workbook.worksheets:
+                rows = []
+                for row in sheet.iter_rows(values_only=True):
+                    values = [str(value).strip() if value is not None else "" for value in row]
+                    if any(values):
+                        rows.append(" | ".join(values))
+                if rows:
+                    blocks.append(f"[Worksheet: {sheet.title}]\n" + "\n".join(rows))
+        finally:
+            workbook.close()
+        return "\n\n".join(blocks).strip()
 
-        raise RuntimeError("Complete system extraction failure on PDF file: No extractable plain-text content discovered inside this PDF representation.")
-
-    @classmethod
-    def _parse_docx(cls, filepath):
-        """Parses Microsoft Word (.docx) files extracting paragraph blocks."""
+    @staticmethod
+    def _parse_xls(filepath):
+        """Extract cell values from legacy XLS workbooks."""
+        workbook = xlrd.open_workbook(filepath, on_demand=True)
+        blocks = []
         try:
-            doc = DocxDocument(filepath)
-            paragraphs = []
-            
-            # Extract standard paragraphs
-            para_count = 0
-            for p in doc.paragraphs:
-                text = p.text.strip()
-                if text:
-                    paragraphs.append(text)
-                    para_count += 1
-            
-            # Extract table cells
-            table_count = 0
-            for table in doc.tables:
-                for row in table.rows:
-                    row_data = [cell.text.strip() for cell in row.cells if cell.text.strip()]
-                    if row_data:
-                        paragraphs.append("Table Data: " + " | ".join(row_data))
-                        table_count += 1
-            
-            combined_text = "\n\n".join(paragraphs).strip()
-            if combined_text:
-                print(f"[DOCX] Extracted {len(combined_text)} chars from {para_count} paragraphs and {table_count} table rows")
-                return combined_text
-            
-            # If no text found, check if document has any content at all
-            if len(doc.paragraphs) == 0 and len(doc.tables) == 0:
-                raise ValueError("Word document appears to be completely empty (no paragraphs or tables).")
-            else:
-                raise ValueError("Word document contains no extractable plain-text content (only empty or whitespace elements).")
-                
-        except Exception as e:
-            raise RuntimeError(f"Complete system extraction failure on Word (.docx) file: {str(e)}")
+            for sheet in workbook.sheets():
+                rows = []
+                for row_index in range(sheet.nrows):
+                    values = [
+                        str(value).strip() if value is not None else ""
+                        for value in sheet.row_values(row_index)
+                    ]
+                    if any(values):
+                        rows.append(" | ".join(values))
+                if rows:
+                    blocks.append(f"[Worksheet: {sheet.name}]\n" + "\n".join(rows))
+        finally:
+            workbook.release_resources()
+        return "\n\n".join(blocks).strip()
+
+    @staticmethod
+    def _parse_csv(filepath):
+        """Read CSV content with common Unicode and Windows encoding fallbacks."""
+        last_error = None
+        for encoding in ("utf-8-sig", "cp1252"):
+            try:
+                with open(filepath, "r", encoding=encoding, newline="") as stream:
+                    rows = [
+                        " | ".join(cell.strip() for cell in row)
+                        for row in csv.reader(stream)
+                    ]
+                return "\n".join(row for row in rows if row.strip()).strip()
+            except UnicodeDecodeError as exc:
+                last_error = exc
+        raise ValueError("The CSV file encoding is not supported.") from last_error
 
     @staticmethod
     def chunk_text(text, chunk_size=1500, chunk_overlap=300):
-        """Splits extracted text into overlapping segments for RAG embeddings injection."""
-        if not text:
+        """Split extracted text into overlapping word chunks for retrieval."""
+        if not text or not text.strip():
             return []
-            
-        chunks = []
+        if chunk_size <= 0 or chunk_overlap < 0 or chunk_overlap >= chunk_size:
+            raise ValueError("chunk_size must be positive and greater than chunk_overlap.")
+
         words = text.split()
-        
-        start_idx = 0
-        total_words = len(words)
-        
-        while start_idx < total_words:
-            end_idx = min(start_idx + chunk_size, total_words)
-            chunk_words = words[start_idx:end_idx]
-            chunk_content = " ".join(chunk_words)
-            chunks.append(chunk_content)
-            start_idx += (chunk_size - chunk_overlap)
-            
+        chunks = []
+        step = chunk_size - chunk_overlap
+        for start in range(0, len(words), step):
+            chunk = " ".join(words[start:start + chunk_size])
+            if chunk:
+                chunks.append(chunk)
         return chunks
