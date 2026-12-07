@@ -11,6 +11,48 @@ const PORT = 3000;
 
 app.use(express.json({ limit: "20mb" }));
 
+// Forward session and administrator API traffic to the authoritative Flask service.
+// Required in production, where Express serves the built React application.
+const flaskApiBaseUrl = (process.env.FLASK_API_URL || "http://127.0.0.1:5000").replace(/\\/+$/, "");
+
+app.use(["/api/auth", "/api/admin"], async (req, res) => {
+  try {
+    const targetUrl = new URL(req.originalUrl, flaskApiBaseUrl);
+    const headers: Record<string, string> = {};
+    for (const headerName of ["cookie", "x-csrf-token", "content-type", "accept"]) {
+      const headerValue = req.headers[headerName];
+      if (typeof headerValue === "string") headers[headerName] = headerValue;
+    }
+
+    const requestOptions: RequestInit = {
+      method: req.method,
+      headers,
+      redirect: "manual",
+    };
+
+    if (req.method !== "GET" && req.method !== "HEAD" && req.body !== undefined) {
+      requestOptions.body = JSON.stringify(req.body);
+      headers["content-type"] = "application/json";
+    }
+
+    const upstream = await fetch(targetUrl, requestOptions);
+    const setCookie = (upstream.headers as Headers & { getSetCookie?: () => string[] }).getSetCookie?.() || [];
+    if (setCookie.length > 0) res.setHeader("set-cookie", setCookie);
+
+    const contentType = upstream.headers.get("content-type");
+    if (contentType) res.setHeader("content-type", contentType);
+    const cacheControl = upstream.headers.get("cache-control");
+    if (cacheControl) res.setHeader("cache-control", cacheControl);
+
+    const responseBody = Buffer.from(await upstream.arrayBuffer());
+    res.status(upstream.status).send(responseBody);
+  } catch (error) {
+    console.error("[Flask API Proxy] Request failed:", error);
+    res.status(502).json({ error: "The Flask authentication service is unavailable." });
+  }
+});
+
+
 // Initialize the official Gemini Client on the server side
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
@@ -67,27 +109,7 @@ let LAWS_METADATA = {
 // FULL-STACK LIVE API ENDPOINTS
 // ==========================================
 
-// Mock session databases
-let users: any[] = [
-  {
-    id: 1,
-    email: "admin@edocompliance.gov.ng",
-    full_name: "Edo Admin",
-    organization_name: "Edo State Digital Innovation Agency",
-    role: "admin",
-    created_at: "June 11, 2026"
-  },
-  {
-    id: 2,
-    email: "compliance_officer@testcompany.com",
-    full_name: "Faith Alao",
-    organization_name: "Nigeria Tech Corporative",
-    role: "user",
-    created_at: "June 11, 2026"
-  }
-];
-
-let documents: any[] = [
+// User accounts are managed exclusively by Flask and its SQLAlchemy database.\n\nlet documents: any[] = [
   {
     id: 1,
     filename: "sample_privacy_draft.docx",
@@ -104,72 +126,6 @@ let audits: any[] = [];
 // ==========================================
 // USER MANAGEMENT ENDPOINTS (ADMIN CONTROL)
 // ==========================================
-app.get("/api/users", (req, res) => {
-  res.json(users);
-});
-
-app.post("/api/users", (req, res) => {
-  const { email, full_name, organization_name, role } = req.body;
-  if (!email || !full_name) {
-    return res.status(400).json({ error: "Email and full name are required." });
-  }
-
-  const exists = users.some(u => u.email.toLowerCase() === email.toLowerCase());
-  if (exists) {
-    return res.status(400).json({ error: "A user with this email address already exists." });
-  }
-
-  const newUser = {
-    id: Date.now(),
-    email: email.trim().toLowerCase(),
-    full_name: full_name.trim(),
-    organization_name: (organization_name || "").trim(),
-    role: role === "admin" ? "admin" : "user",
-    created_at: new Date().toLocaleDateString()
-  };
-
-  users.push(newUser);
-  res.status(201).json(newUser);
-});
-
-app.put("/api/users/:id", (req, res) => {
-  const userId = parseInt(req.params.id);
-  const userIndex = users.findIndex(u => u.id === userId);
-  if (userIndex === -1) {
-    return res.status(404).json({ error: "User not found." });
-  }
-
-  const { email, full_name, organization_name, role } = req.body;
-  
-  if (email) {
-    const exists = users.some(u => u.id !== userId && u.email.toLowerCase() === email.toLowerCase());
-    if (exists) {
-      return res.status(400).json({ error: "Another user already has this email address." });
-    }
-    users[userIndex].email = email.trim().toLowerCase();
-  }
-
-  if (full_name) {
-    users[userIndex].full_name = full_name.trim();
-  }
-
-  if (organization_name !== undefined) {
-    users[userIndex].organization_name = organization_name.trim();
-  }
-
-  if (role) {
-    users[userIndex].role = role === "admin" ? "admin" : "user";
-  }
-
-  res.json(users[userIndex]);
-});
-
-app.delete("/api/users/:id", (req, res) => {
-  const userId = parseInt(req.params.id);
-  users = users.filter(u => u.id !== userId);
-  res.json({ success: true });
-});
-
 app.get("/api/health", (req, res) => {
   res.json({ status: "alive", system: "Edo Compliance Copilot Node Service" });
 });

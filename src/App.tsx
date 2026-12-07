@@ -4,7 +4,7 @@ import {
   Shield, CheckCircle, AlertTriangle, MessageSquare, 
   Upload, FileText, Bot, Layers, Info, Trash2, 
   Settings, User, Download, Plus, RefreshCw, ExternalLink, HelpCircle,
-  Users, UserCheck, ShieldAlert, Edit, Trash, LogOut, LogIn
+  Users, ShieldAlert, Edit, LogOut, LogIn
 } from "lucide-react";
 
 interface UserProfile {
@@ -14,6 +14,7 @@ interface UserProfile {
   organization_name: string;
   role: "admin" | "user";
   created_at: string;
+  is_active: boolean;
 }
 
 export default function App() {
@@ -64,11 +65,16 @@ export default function App() {
   const [userFullName, setUserFullName] = useState("");
   const [userEmail, setUserEmail] = useState("");
   const [userOrg, setUserOrg] = useState("");
+  const [userPassword, setUserPassword] = useState("");
   const [userRole, setUserRole] = useState<"admin" | "user">("user");
   const [userFeedback, setUserFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
-  const loadWorkspace = async () => {
-    await Promise.all([fetchDocuments(), fetchUsers(), fetchRegulations()]);
+  const loadWorkspace = async (user: UserProfile | null = currentUser) => {
+    await Promise.all([
+      fetchDocuments(),
+      user?.role === "admin" ? fetchUsers() : Promise.resolve(),
+      fetchRegulations(),
+    ]);
   };
 
   const initializeSession = async () => {
@@ -79,7 +85,7 @@ export default function App() {
       setCsrfToken(data.csrf_token || "");
       if (data.authenticated && data.user) {
         setCurrentUser(data.user);
-        await loadWorkspace();
+        await loadWorkspace(data.user);
       } else {
         setCurrentUser(null);
       }
@@ -141,7 +147,7 @@ export default function App() {
       setCurrentUser(data.user);
       setTypedEmail("");
       setTypedPassword("");
-      await loadWorkspace();
+      await loadWorkspace(data.user);
     } catch (error: any) {
       setLoginError(error.message || "Authentication failed. Please try again.");
     } finally {
@@ -176,11 +182,13 @@ export default function App() {
 
   const fetchUsers = async () => {
     try {
-      const res = await fetch("/api/users");
+      const res = await fetch("/api/admin/users", { credentials: "include" });
       const data = await res.json();
-      setAllUsers(data);
+      if (!res.ok) throw new Error(data.error || "Unable to load administrator accounts.");
+      setAllUsers(data.users || []);
     } catch (e) {
-      console.error("Failed to load users list from server:", e);
+      console.error("Failed to load Flask administrator account list:", e);
+      setAllUsers([]);
     }
   };
 
@@ -197,58 +205,51 @@ export default function App() {
     }
   };
 
-  // User Administration CRUD Actions
+  // User Administration: all account mutations are handled by Flask.
   const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
     setUserFeedback(null);
     if (!userFullName.trim() || !userEmail.trim()) {
-      setUserFeedback({ type: "error", message: "Full Name and Email address are required fields." });
+      setUserFeedback({ type: "error", message: "Full Name and Email address are required." });
+      return;
+    }
+    if (!editingUser && userPassword.length < 12) {
+      setUserFeedback({ type: "error", message: "The initial password must contain at least 12 characters." });
       return;
     }
 
     try {
-      if (editingUser) {
-        const res = await fetch(`/api/users/${editingUser.id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            full_name: userFullName,
-            email: userEmail,
-            organization_name: userOrg,
-            role: userRole
-          })
-        });
-        const data = await res.json();
-        if (res.ok) {
-          setUserFeedback({ type: "success", message: "User account edited successfully!" });
-          setEditingUser(null);
-          clearUserForm();
-          await fetchUsers();
-        } else {
-          setUserFeedback({ type: "error", message: data.error || "Failed to edit user info." });
-        }
-      } else {
-        const res = await fetch("/api/users", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            full_name: userFullName,
-            email: userEmail,
-            organization_name: userOrg,
-            role: userRole
-          })
-        });
-        const data = await res.json();
-        if (res.ok) {
-          setUserFeedback({ type: "success", message: "New user registered and seeded!" });
-          clearUserForm();
-          await fetchUsers();
-        } else {
-          setUserFeedback({ type: "error", message: data.error || "Failed to make user." });
-        }
-      }
+      const endpoint = editingUser
+        ? `/api/admin/users/${editingUser.id}`
+        : "/api/admin/users";
+      const res = await fetch(endpoint, {
+        method: editingUser ? "PUT" : "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrfToken,
+        },
+        body: JSON.stringify({
+          full_name: userFullName,
+          email: userEmail,
+          organization_name: userOrg,
+          role: userRole,
+          ...(!editingUser ? { password: userPassword } : {}),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "The account operation failed.");
+
+      setUserFeedback({
+        type: "success",
+        message: editingUser
+          ? "Flask account profile updated successfully."
+          : "Flask account created. Share the initial password securely outside this application.",
+      });
+      clearUserForm();
+      await fetchUsers();
     } catch (err: any) {
-      setUserFeedback({ type: "error", message: err.message || "An unexpected error occurred." });
+      setUserFeedback({ type: "error", message: err.message || "An unexpected account error occurred." });
     }
   };
 
@@ -258,24 +259,45 @@ export default function App() {
     setUserEmail(user.email);
     setUserOrg(user.organization_name || "");
     setUserRole(user.role);
+    setUserPassword("");
     setUserFeedback(null);
   };
 
   const handleDeleteUser = async (userId: number) => {
     if (userId === currentUser?.id) {
-      alert("You cannot delete your own active running session account!");
+      setUserFeedback({ type: "error", message: "You cannot deactivate your own administrator account." });
       return;
     }
-    
+
     try {
-      const res = await fetch(`/api/users/${userId}`, { method: "DELETE" });
-      if (res.ok) {
-        setUserFeedback({ type: "success", message: "User account successfully revoked!" });
-        clearUserForm();
-        await fetchUsers();
-      }
+      const res = await fetch(`/api/admin/users/${userId}/deactivate`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "X-CSRF-Token": csrfToken },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Unable to deactivate this account.");
+      setUserFeedback({ type: "success", message: "Account deactivated. Its records and audit history have been retained." });
+      if (editingUser?.id === userId) clearUserForm();
+      await fetchUsers();
     } catch (err: any) {
-      console.error(err);
+      setUserFeedback({ type: "error", message: err.message || "Unable to deactivate account." });
+    }
+  };
+
+  const handleReactivateUser = async (userId: number) => {
+    try {
+      const res = await fetch(`/api/admin/users/${userId}/reactivate`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "X-CSRF-Token": csrfToken },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Unable to reactivate this account.");
+      setUserFeedback({ type: "success", message: "Account reactivated successfully." });
+      await fetchUsers();
+    } catch (err: any) {
+      setUserFeedback({ type: "error", message: err.message || "Unable to reactivate account." });
     }
   };
 
@@ -284,6 +306,7 @@ export default function App() {
     setUserFullName("");
     setUserEmail("");
     setUserOrg("");
+    setUserPassword("");
     setUserRole("user");
   };
 
@@ -1668,7 +1691,7 @@ export default function App() {
                       <span>Governance: User Directory Management</span>
                     </h2>
                     <p className="text-xs text-slate-500 mt-1">
-                      As an Administrator, you have full control over credentials, roles, and administrative access clearance.
+                      Create and manage database-backed accounts. Deactivation preserves account-linked records and audit history.
                     </p>
                   </div>
                   <span className="self-start sm:self-center text-[10px] font-mono bg-purple-100 text-purple-800 border border-purple-200 rounded-lg px-2.5 py-1 font-bold uppercase tracking-wider">
@@ -1679,7 +1702,7 @@ export default function App() {
                 {/* Form to Create/Edit User */}
                 <form onSubmit={handleSaveUser} className="mt-6 space-y-4 p-5 bg-slate-50/50 rounded-xl border border-slate-100">
                   <h3 className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
-                    {editingUser ? `Editing Account Profile: ${editingUser.full_name}` : "Provision New User Account"}
+                    {editingUser ? `Editing Account Profile: ${editingUser.full_name}` : "Provision New Flask Account"}
                   </h3>
                   
                   {userFeedback && (
@@ -1735,6 +1758,21 @@ export default function App() {
                         <option value="admin">Administrator (Full Control)</option>
                       </select>
                     </div>
+                    {!editingUser && (
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-500 uppercase font-mono mb-1">Initial Password (12+ characters)</label>
+                        <input
+                          type="password"
+                          required
+                          minLength={12}
+                          autoComplete="new-password"
+                          value={userPassword}
+                          onChange={(e) => setUserPassword(e.target.value)}
+                          placeholder="Set a strong initial password"
+                          className="w-full text-xs px-3 py-2 rounded-lg border border-slate-300 focus:border-slate-800 bg-white"
+                        />
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex items-center space-x-2 pt-1">
@@ -1743,7 +1781,7 @@ export default function App() {
                       className="bg-purple-700 hover:bg-purple-600 text-white text-xs font-bold px-4 py-2 rounded-lg transition shadow-md cursor-pointer flex items-center space-x-1.5"
                     >
                       <Plus className="h-3.5 w-3.5" />
-                      <span>{editingUser ? "Apply Updates" : "Register and Seed User"}</span>
+                      <span>{editingUser ? "Apply Updates" : "Create Flask Account"}</span>
                     </button>
                     {editingUser && (
                       <button 
@@ -1761,7 +1799,7 @@ export default function App() {
               {/* Live Users Database list table */}
               <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
                 <h3 className="text-xs font-extrabold text-slate-550 uppercase tracking-widest font-mono mb-4">
-                  Registered Systems Accounts ({allUsers.length})
+                  Registered Flask Accounts ({allUsers.length})
                 </h3>
                 
                 <div className="overflow-x-auto">
@@ -1771,6 +1809,7 @@ export default function App() {
                         <th className="py-3 px-4 font-bold">User Information</th>
                         <th className="py-3 px-4 font-bold">Organization</th>
                         <th className="py-3 px-4 font-bold">Clearance Role</th>
+                        <th className="py-3 px-4 font-bold">Account Status</th>
                         <th className="py-3 px-4 font-bold">Enrolled Date</th>
                         <th className="py-3 px-4 font-bold text-right">Actions</th>
                       </tr>
@@ -1804,7 +1843,12 @@ export default function App() {
                                 {u.role}
                               </span>
                             </td>
-                            <td className="py-4 px-4 text-slate-400 font-mono">{u.created_at}</td>
+                            <td className="py-4 px-4">
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${u.is_active ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-rose-50 text-rose-700 border-rose-200"}`}>
+                                {u.is_active ? "Active" : "Deactivated"}
+                              </span>
+                            </td>
+                            <td className="py-4 px-4 text-slate-400 font-mono">{u.created_at ? new Date(u.created_at).toLocaleDateString() : "N/A"}</td>
                             <td className="py-4 px-4 text-right">
                               <div className="flex items-center justify-end space-x-2">
                                 <button 
@@ -1815,15 +1859,25 @@ export default function App() {
                                   <Edit className="h-3 w-3" />
                                   <span>Edit</span>
                                 </button>
-                                <button 
-                                  onClick={() => handleDeleteUser(u.id)}
-                                  disabled={isSelf}
-                                  className="p-1 px-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50 border border-slate-200/50 rounded transition text-[11px] font-semibold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center space-x-1"
-                                  title={isSelf ? "Cannot delete yourself" : "Revoke/Delete user account"}
-                                >
-                                  <Trash className="h-3 w-3" />
-                                  <span>Revoke</span>
-                                </button>
+                                {u.is_active ? (
+                                  <button
+                                    onClick={() => handleDeleteUser(u.id)}
+                                    disabled={isSelf}
+                                    className="p-1 px-2 text-rose-600 hover:text-rose-800 hover:bg-rose-50 border border-slate-200/50 rounded transition text-[11px] font-semibold disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex items-center space-x-1"
+                                    title={isSelf ? "Cannot deactivate yourself" : "Deactivate account without deleting its records"}
+                                  >
+                                    <ShieldAlert className="h-3 w-3" />
+                                    <span>Deactivate</span>
+                                  </button>
+                                ) : (
+                                  <button
+                                    onClick={() => handleReactivateUser(u.id)}
+                                    className="p-1 px-2 text-emerald-700 hover:text-emerald-900 hover:bg-emerald-50 border border-slate-200/50 rounded transition text-[11px] font-semibold cursor-pointer"
+                                    title="Reactivate account"
+                                  >
+                                    Reactivate
+                                  </button>
+                                )}
                               </div>
                             </td>
                           </tr>
