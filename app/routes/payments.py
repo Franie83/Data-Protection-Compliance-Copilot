@@ -12,7 +12,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, current_app, jsonify, request, session
 from flask_login import current_user
 from sqlalchemy.exc import IntegrityError
 
@@ -27,14 +27,9 @@ def _now():
 
 
 def _csrf_ok():
-    expected = request.cookies.get("session")  # session validation is performed below
-    del expected
-    from flask import session
-    import hmac as _hmac
-
     stored = session.get("api_csrf_token", "")
     supplied = request.headers.get("X-CSRF-Token", "")
-    return bool(stored and supplied and _hmac.compare_digest(stored, supplied))
+    return bool(stored and supplied and hmac.compare_digest(stored, supplied))
 
 
 def _auth_error():
@@ -318,7 +313,8 @@ def paystack_webhook():
     data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
     reference = data.get("reference")
     transaction_id = str(data.get("id") or "")[:120]
-    event_id = (event_type + ":" + str(reference or "none") + ":" + (transaction_id or "none"))[:160]
+    event_identity = event_type + ":" + str(reference or "none") + ":" + (transaction_id or "none")
+    event_id = "paystack:" + hashlib.sha256(event_identity.encode("utf-8")).hexdigest()
     digest = hashlib.sha256(raw).hexdigest()
     existing = PaystackWebhookEvent.query.filter_by(event_id=event_id).first()
     if existing:
