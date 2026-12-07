@@ -32,6 +32,22 @@ class ApiAuthenticationTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         return response.get_json()["csrf_token"]
 
+    def create_account(self, email, role):
+        account = User(email=email, full_name=role.replace("_", " ").title(), role=role)
+        account.set_password("SecurePassword2026")
+        db.session.add(account)
+        db.session.commit()
+        return account
+
+    def login_as(self, account):
+        response = self.client.post(
+            "/api/auth/login",
+            json={"email": account.email, "password": "SecurePassword2026"},
+            headers={"X-CSRF-Token": self.csrf_token()},
+        )
+        self.assertEqual(response.status_code, 200)
+        return response.get_json()["csrf_token"]
+
     def test_health_endpoint_is_public(self):
         response = self.client.get("/api/health")
         self.assertEqual(response.status_code, 200)
@@ -130,6 +146,7 @@ class ApiAuthenticationTestCase(unittest.TestCase):
         self.app.config["ENABLE_DEMO_LOGINS"] = True
 
         for role, expected_email in (
+            ("super_admin", "quick-super-admin@dpcc.test"),
             ("admin", "quick-admin@dpcc.test"),
             ("user", "quick-user@dpcc.test"),
         ):
@@ -164,11 +181,75 @@ class ApiAuthenticationTestCase(unittest.TestCase):
 
         response = self.client.post(
             "/api/auth/demo-login",
-            json={"role": "super_admin"},
+            json={"role": "owner"},
             headers={"X-CSRF-Token": token},
         )
 
         self.assertEqual(response.status_code, 400)
+
+    def test_admin_cannot_create_or_manage_administrator_accounts(self):
+        admin = self.create_account("admin@example.org", "admin")
+        super_admin = self.create_account("super@example.org", "super_admin")
+        token = self.login_as(admin)
+
+        create_response = self.client.post(
+            "/api/admin/users",
+            json={
+                "email": "new-admin@example.org",
+                "full_name": "New Admin",
+                "role": "admin",
+                "password": "StrongPassword2026",
+            },
+            headers={"X-CSRF-Token": token},
+        )
+        self.assertEqual(create_response.status_code, 403)
+
+        list_response = self.client.get("/api/admin/users")
+        self.assertEqual(list_response.status_code, 200)
+        listed_roles = {item["role"] for item in list_response.get_json()["users"]}
+        self.assertEqual(listed_roles, {"user"})
+
+        update_response = self.client.put(
+            f"/api/admin/users/{super_admin.id}",
+            json={"full_name": "Changed Super Admin"},
+            headers={"X-CSRF-Token": token},
+        )
+        self.assertEqual(update_response.status_code, 403)
+
+        deactivate_response = self.client.post(
+            f"/api/admin/users/{super_admin.id}/deactivate",
+            headers={"X-CSRF-Token": token},
+        )
+        self.assertEqual(deactivate_response.status_code, 403)
+        self.assertTrue(super_admin.is_active)
+
+    def test_super_admin_can_create_admin_account(self):
+        super_admin = self.create_account("root@example.org", "super_admin")
+        token = self.login_as(super_admin)
+
+        response = self.client.post(
+            "/api/admin/users",
+            json={
+                "email": "created-admin@example.org",
+                "full_name": "Created Admin",
+                "role": "admin",
+                "password": "StrongPassword2026",
+            },
+            headers={"X-CSRF-Token": token},
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.get_json()["user"]["role"], "admin")
+
+    def test_super_admin_cannot_remove_last_active_super_admin(self):
+        super_admin = self.create_account("root@example.org", "super_admin")
+        token = self.login_as(super_admin)
+
+        response = self.client.post(
+            f"/api/admin/users/{super_admin.id}/deactivate",
+            headers={"X-CSRF-Token": token},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertTrue(super_admin.is_active)
 
     def test_demo_login_rejects_non_loopback_proxy_client(self):
         self.app.config["DEBUG"] = True
