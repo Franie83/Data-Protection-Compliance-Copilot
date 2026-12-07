@@ -109,7 +109,9 @@ let LAWS_METADATA = {
 // FULL-STACK LIVE API ENDPOINTS
 // ==========================================
 
-// User accounts are managed exclusively by Flask and its SQLAlchemy database.\n\nlet documents: any[] = [
+// User accounts are managed exclusively by Flask and its SQLAlchemy database.
+
+let documents: any[] = [
   {
     id: 1,
     filename: "sample_privacy_draft.docx",
