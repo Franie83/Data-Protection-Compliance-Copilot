@@ -13,7 +13,7 @@ interface UserProfile {
   email: string;
   full_name: string;
   organization_name: string;
-  role: "admin" | "user";
+  role: "super_admin" | "admin" | "user";
   created_at: string;
   is_active: boolean;
 }
@@ -72,13 +72,13 @@ export default function App() {
   const [userEmail, setUserEmail] = useState("");
   const [userOrg, setUserOrg] = useState("");
   const [userPassword, setUserPassword] = useState("");
-  const [userRole, setUserRole] = useState<"admin" | "user">("user");
+  const [userRole, setUserRole] = useState<UserProfile["role"]>("user");
   const [userFeedback, setUserFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   const loadWorkspace = async (user: UserProfile | null = currentUser) => {
     await Promise.all([
       fetchDocuments(),
-      user?.role === "admin" ? fetchUsers() : Promise.resolve(),
+      user?.role !== "user" ? fetchUsers() : Promise.resolve(),
       fetchRegulations(),
     ]);
   };
@@ -162,7 +162,7 @@ export default function App() {
     }
   };
 
-  const handleDemoSignIn = async (role: "admin" | "user") => {
+  const handleDemoSignIn = async (role: "super_admin" | "admin" | "user") => {
     setLoginError("");
     setIsSigningIn(true);
     try {
@@ -921,7 +921,7 @@ export default function App() {
                 <span><strong>{currentUser.full_name}</strong></span>
                 <span className="text-slate-400 font-mono">({currentUser.email})</span>
                 <span className={`px-2 py-0.2 rounded text-[9px] font-extrabold font-mono border uppercase tracking-wider ${currentUser.role === "admin" ? "bg-purple-100 text-purple-800 border-purple-200" : "bg-sky-100 text-sky-800 border-sky-200"}`}>
-                  {currentUser.role}
+                  {currentUser.role === "super_admin" ? "Super Admin" : currentUser.role}
                 </span>
                 {currentUser.organization_name && <span className="text-slate-400 font-normal">| {currentUser.organization_name}</span>}
               </span>
@@ -1015,7 +1015,15 @@ export default function App() {
                   <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-800">Development Quick Access</p>
                   <p className="text-[10px] text-slate-500 mt-1">Local testing accounts only. Disabled outside local development.</p>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleDemoSignIn("super_admin")}
+                    disabled={isSigningIn || !csrfToken}
+                    className="rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 px-3 py-3 text-[11px] font-bold text-emerald-900 transition"
+                  >
+                    {isSigningIn ? "Please wait…" : "Quick Access: Super Admin"}
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleDemoSignIn("admin")}
@@ -1097,7 +1105,7 @@ export default function App() {
               <span>Python Code Desk</span>
             </button>
 
-            {currentUser?.role === "admin" && (
+            {currentUser?.role !== "user" && (
               <button 
                 onClick={() => setActiveTab("users_management")}
                 className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-lg text-xs font-semibold transition cursor-pointer ${activeTab === "users_management" ? "bg-purple-900 border-purple-800 text-white" : "bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-100/50 mt-1"}`}
@@ -1191,7 +1199,7 @@ export default function App() {
           {/* TAB 2: DOCUMENTS FILE STORAGE */}
           {activeTab === "documents" && (
             <div className="space-y-8 animate-fade-in">
-              {currentUser?.role === "admin" ? (
+              {currentUser?.role !== "user" ? (
                 // ADMIN ROLE VIEW: Manage Regulations AND Corporate Drafts
                 <>
                   <div className="bg-slate-100 border border-slate-200 p-1.5 rounded-2xl flex space-x-1 max-w-md">
@@ -1517,7 +1525,7 @@ export default function App() {
           {activeTab === "paid_assessment" && (
             <div className="space-y-4 animate-fade-in">
               <div><h1 className="text-xl font-extrabold text-slate-900">Paid Compliance Assessment</h1><p className="mt-1 text-xs text-slate-500">Organisation profile, separate policy evidence, Paystack checkout and NDPA 2023 / GAID 2025 assessment.</p></div>
-              <PaidAssessment csrfToken={csrfToken} isAdmin={currentUser?.role === "admin"} />
+              <PaidAssessment csrfToken={csrfToken} isAdmin={currentUser?.role !== "user"} />
             </div>
           )}
 
@@ -1859,7 +1867,7 @@ export default function App() {
           )}
 
           {/* TAB 6: ADMIN USERS MANAGEMENT (FULL CONTROL) */}
-          {activeTab === "users_management" && currentUser?.role === "admin" && (
+          {activeTab === "users_management" && currentUser?.role !== "user" && (
             <div className="space-y-8 animate-fade-in">
               <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
@@ -1929,11 +1937,16 @@ export default function App() {
                       <label className="block text-[10px] font-bold text-slate-500 uppercase font-mono mb-1">Security Role</label>
                       <select 
                         value={userRole} 
-                        onChange={(e) => setUserRole(e.target.value as "admin" | "user")}
+                        onChange={(e) => setUserRole(e.target.value as UserProfile["role"])}
                         className="w-full text-xs px-3 py-1.5 rounded-lg border border-slate-300 focus:border-slate-800 bg-white font-semibold text-slate-700"
                       >
                         <option value="user">Standard End User</option>
-                        <option value="admin">Administrator (Full Control)</option>
+                        {currentUser?.role === "super_admin" && (
+                          <>
+                            <option value="admin">Administrator</option>
+                            <option value="super_admin">Super Administrator</option>
+                          </>
+                        )}
                       </select>
                     </div>
                     {!editingUser && (
@@ -1999,7 +2012,7 @@ export default function App() {
                           <tr key={u.id} className={`hover:bg-slate-50/50 transition ${isSelf ? "bg-purple-50/20" : ""}`}>
                             <td className="py-4 px-4">
                               <div className="flex items-center space-x-2.5">
-                                <div className={`h-8 w-8 rounded-full flex items-center justify-center font-bold text-xs uppercase ${u.role === "admin" ? "bg-purple-100 text-purple-700" : "bg-sky-100 text-sky-700"}`}>
+                                <div className={`h-8 w-8 rounded-full flex items-center justify-center font-bold text-xs uppercase ${u.role === "super_admin" ? "bg-emerald-100 text-emerald-700" : u.role === "admin" ? "bg-purple-100 text-purple-700" : "bg-sky-100 text-sky-700"}`}>
                                   {u.full_name?.charAt(0) || "U"}
                                 </div>
                                 <div>
@@ -2017,7 +2030,7 @@ export default function App() {
                             </td>
                             <td className="py-4 px-4 text-slate-500 font-semibold">{u.organization_name || "N/A"}</td>
                             <td className="py-4 px-4">
-                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase tracking-wider ${u.role === "admin" ? "bg-purple-100 text-purple-850 border-purple-200" : "bg-slate-100 text-slate-800 border-slate-200"}`}>
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase tracking-wider ${u.role === "super_admin" ? "bg-emerald-100 text-emerald-800 border-emerald-200" : u.role === "admin" ? "bg-purple-100 text-purple-850 border-purple-200" : "bg-slate-100 text-slate-800 border-slate-200"}`}>
                                 {u.role}
                               </span>
                             </td>
