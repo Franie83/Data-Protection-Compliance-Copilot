@@ -105,28 +105,71 @@ export default function App() {
     }
   };
 
+  const clearSignedOutWorkspace = (nextCsrfToken = "") => {
+    setCsrfToken(nextCsrfToken);
+    setCurrentUser(null);
+    setTypedEmail("");
+    setTypedPassword("");
+    setAllUsers([]);
+    setDocuments([]);
+    setAudits([]);
+    setChatMessages([]);
+    setCurrentAudit(null);
+    setActiveTab("dashboard");
+  };
+
+  // A logout response can be interrupted after Flask has already cleared the
+  // session. Confirm the authoritative session state before showing an error.
+  const confirmServerSignedOut = async () => {
+    try {
+      const response = await fetch("/api/auth/session", {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data || data.authenticated !== false) return false;
+      clearSignedOutWorkspace(data.csrf_token || "");
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const handleSignOut = async () => {
     setLoginError("");
     try {
       const response = await fetch("/api/auth/logout", {
         method: "POST",
         credentials: "include",
+        cache: "no-store",
         headers: { "X-CSRF-Token": csrfToken },
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Sign out failed.");
-      setCsrfToken(data.csrf_token || "");
-      setCurrentUser(null);
-      setTypedEmail("");
-      setTypedPassword("");
-      setAllUsers([]);
-      setDocuments([]);
-      setAudits([]);
-      setChatMessages([]);
-      setCurrentAudit(null);
-      setActiveTab("dashboard");
+      const data = await response.json().catch(() => ({}));
+
+      // A 401 means the server no longer recognises an authenticated session.
+      // Confirm it rather than leaving a stale signed-in screen visible.
+      if (response.status === 401) {
+        if (await confirmServerSignedOut()) return;
+        throw new Error(data.error || "The server could not confirm sign out.");
+      }
+      if (!response.ok) {
+        throw new Error(data.error || `Sign out failed (HTTP ${response.status}).`);
+      }
+
+      if (data.authenticated === false) {
+        clearSignedOutWorkspace(data.csrf_token || "");
+        return;
+      }
+
+      // Handle an unexpected/empty success payload by checking Flask directly.
+      if (await confirmServerSignedOut()) return;
+      throw new Error("The server did not confirm that the session was ended.");
     } catch (error: any) {
-      setLoginError(error.message || "Unable to sign out. Please retry.");
+      // If the POST response was lost after Flask processed logout, the session
+      // endpoint will report anonymous and the UI can safely finish signing out.
+      if (await confirmServerSignedOut()) return;
+      setLoginError(error.message || "Unable to sign out. Check your connection and retry.");
     }
   };
 
