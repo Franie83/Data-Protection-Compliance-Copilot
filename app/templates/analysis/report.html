@@ -15,7 +15,11 @@
             <p class="text-sm text-slate-500 mt-1">Interactive overview of compliance checkpoints matching Nigerian legal regimes.</p>
         </div>
 
-        {% if analysis.status == 'completed' %}
+        {% if analysis.status == 'archived' %}
+            <span class="text-xs text-slate-600 bg-slate-100 border border-slate-200 px-3 py-2 rounded-lg">Archived historical assessment — retained</span>
+        {% endif %}
+
+        {% if analysis.status in ['completed', 'archived'] %}
             <div class="flex items-center space-x-3 w-full sm:w-auto">
                 <a href="{{ url_for('analysis.export_pdf', analysis_id=analysis.id) }}" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-5 py-3.5 rounded-lg shadow-md hover:shadow-indigo-500/10 transition uppercase tracking-wider flex items-center space-x-2">
                     <span>📥 Export Boardroom PDF</span>
@@ -59,7 +63,7 @@
                 </div>
                 <div>
                     <p class="font-bold text-slate-400 uppercase tracking-wider">Ingested Policy File</p>
-                    <p class="text-sm text-slate-700 font-medium mt-1">{{ analysis.document.filename }}</p>
+                    <p class="text-sm text-slate-700 font-medium mt-1">{{ analysis.document.filename if analysis.document else 'Original document reference unavailable' }}</p>
                 </div>
                 <div>
                     <p class="font-bold text-slate-400 uppercase tracking-wider">Execution Date Stamp</p>
