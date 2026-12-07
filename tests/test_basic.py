@@ -33,6 +33,22 @@ class BasicTestCase(unittest.TestCase):
         self.assertFalse(user.check_password("WrongPassword"))
         self.assertNotEqual(user.password_hash, "SecurePassword2026")
 
+    def test_deactivated_account_cannot_sign_in(self):
+        user = User(email="inactive@example.org", full_name="Inactive Officer")
+        user.set_password("SecurePassword2026")
+        user.deactivate()
+        db.session.add(user)
+        db.session.commit()
+
+        response = self.client.post(
+            "/auth/login",
+            data={"email": user.email, "password": "SecurePassword2026"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"deactivated", response.data.lower())
+        self.assertFalse(user.is_active)
+        self.assertIsNotNone(user.deactivated_at)
+
     def test_public_endpoints(self):
         """Checks public marketing pages and the current DPCC product positioning."""
         response = self.client.get('/')
