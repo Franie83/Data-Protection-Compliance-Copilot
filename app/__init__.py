@@ -170,6 +170,57 @@ def create_app(config_name=None):
         click.echo("The first platform administrator was created successfully.")
         click.echo(f"Administrator email: {administrator.email}")
 
+    @app.cli.command("create-super-admin")
+    def create_first_super_admin():
+        """Bootstrap the first platform-wide Super Administrator account."""
+        from app.models import User
+
+        if User.query.filter_by(role="super_admin", is_active=True).count():
+            raise click.ClickException(
+                "An active Super Administrator already exists. Use the authenticated Super Admin console."
+            )
+
+        email = click.prompt("Super Administrator email").strip().lower()
+        full_name = click.prompt("Super Administrator full name").strip()
+        password = click.prompt(
+            "Initial Super Administrator password",
+            hide_input=True,
+            confirmation_prompt=True,
+        )
+
+        if (
+            not email
+            or len(email) > 150
+            or email.count("@") != 1
+            or any(character.isspace() for character in email)
+            or "." not in email.rsplit("@", 1)[-1]
+        ):
+            raise click.ClickException("A valid email address is required.")
+        if not full_name or len(full_name) > 100:
+            raise click.ClickException("Full name is required and must not exceed 100 characters.")
+        if len(password) < 12:
+            raise click.ClickException("The initial password must contain at least 12 characters.")
+
+        existing = User.query.filter(db.func.lower(User.email) == email).first()
+        if existing:
+            raise click.ClickException("An account with this email address already exists.")
+
+        administrator = User(
+            email=email,
+            full_name=full_name,
+            role="super_admin",
+        )
+        administrator.set_password(password)
+        db.session.add(administrator)
+        try:
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            raise click.ClickException("Super Administrator account creation failed.")
+
+        click.echo("The first Super Administrator account was created successfully.")
+        click.echo(f"Super Administrator email: {administrator.email}")
+
     @app.context_processor
     def inject_debug():
         return {"debug": app.debug}
