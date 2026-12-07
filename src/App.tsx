@@ -920,7 +920,7 @@ export default function App() {
                 <User className="h-3.5 w-3.5 text-indigo-600 inline" />
                 <span><strong>{currentUser.full_name}</strong></span>
                 <span className="text-slate-400 font-mono">({currentUser.email})</span>
-                <span className={`px-2 py-0.2 rounded text-[9px] font-extrabold font-mono border uppercase tracking-wider ${currentUser.role === "admin" ? "bg-purple-100 text-purple-800 border-purple-200" : "bg-sky-100 text-sky-800 border-sky-200"}`}>
+                <span className={`px-2 py-0.2 rounded text-[9px] font-extrabold font-mono border uppercase tracking-wider ${currentUser.role === "super_admin" ? "bg-emerald-100 text-emerald-800 border-emerald-200" : currentUser.role === "admin" ? "bg-purple-100 text-purple-800 border-purple-200" : "bg-sky-100 text-sky-800 border-sky-200"}`}>
                   {currentUser.role === "super_admin" ? "Super Admin" : currentUser.role}
                 </span>
                 {currentUser.organization_name && <span className="text-slate-400 font-normal">| {currentUser.organization_name}</span>}
@@ -1112,7 +1112,7 @@ export default function App() {
               >
                 <Users className="h-4 w-4 text-purple-600" />
                 <span className="flex items-center justify-between w-full">
-                  <span>Manage All Users</span>
+                  <span>{currentUser.role === "super_admin" ? "Manage All Accounts" : "Manage Organisation Users"}</span>
                   <span className="bg-purple-200/60 text-purple-900 text-[8px] px-1.5 py-0.5 rounded uppercase font-bold font-mono">Control</span>
                 </span>
               </button>
