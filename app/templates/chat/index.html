@@ -27,9 +27,7 @@
                             <a href="{{ url_for('chat.index', conv_id=conv.id) }}" class="flex-grow truncate text-xs pr-2">
                                 💬 {{ conv.topic }}
                             </a>
-                            <form action="{{ url_for('chat.delete_conversation', conv_id=conv.id) }}" method="POST" class="opacity-0 group-hover:opacity-100 transition m-0">
-                                <button type="submit" class="text-rose-400 hover:text-rose-600 font-bold focus:outline-none focus:ring-0 text-sm" onclick="return confirm('Ensure thread delete: archiving this log permanent wipes messages list. Proceed?')">&times;</button>
-                            </form>
+                            <span class="text-[9px] text-slate-400 font-medium" title="Consultation history is retained">Retained</span>
                         </div>
                     {% endfor %}
                 {% else %}
