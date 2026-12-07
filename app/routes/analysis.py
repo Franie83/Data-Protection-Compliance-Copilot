@@ -27,7 +27,6 @@ def form():
     )
     analyses = (
         Analysis.query.filter_by(user_id=current_user.id)
-        .filter(Analysis.status != "archived")
         .order_by(Analysis.created_at.desc())
         .all()
     )
