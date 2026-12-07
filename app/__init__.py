@@ -43,6 +43,10 @@ def create_app(config_name=None):
         os.getenv("INSTANCE_FOLDER", str(project_root / "instance"))
     ).expanduser().resolve()
 
+    # SQLite stores its development database under this directory. Ensure the
+    # instance path exists before SQLAlchemy or Alembic attempts to connect.
+    instance_path.mkdir(parents=True, exist_ok=True)
+
     app = Flask(__name__, instance_path=str(instance_path), instance_relative_config=True)
     app.config.from_object(config_class)
 
