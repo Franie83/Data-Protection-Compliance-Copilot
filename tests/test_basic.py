@@ -49,6 +49,28 @@ class BasicTestCase(unittest.TestCase):
         self.assertFalse(user.is_active)
         self.assertIsNotNone(user.deactivated_at)
 
+    def test_existing_session_is_invalidated_after_account_deactivation(self):
+        user = User(email="session@example.org", full_name="Session Officer")
+        user.set_password("SecurePassword2026")
+        db.session.add(user)
+        db.session.commit()
+
+        login_response = self.client.post(
+            "/auth/login",
+            data={"email": user.email, "password": "SecurePassword2026"},
+        )
+        self.assertEqual(login_response.status_code, 302)
+
+        user.deactivate()
+        db.session.commit()
+
+        response = self.client.get("/upload/")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/auth/login", response.headers["Location"])
+
+        with self.client.session_transaction() as session:
+            self.assertNotIn("_user_id", session)
+
     def test_public_endpoints(self):
         """Checks public marketing pages and the current DPCC product positioning."""
         response = self.client.get('/')

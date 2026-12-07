@@ -1,8 +1,8 @@
 import os
 from pathlib import Path
 
-from flask import Flask
-from flask_login import LoginManager
+from flask import Flask, flash, redirect, request, url_for
+from flask_login import LoginManager, current_user, logout_user
 from flask_migrate import Migrate
 from flask_sqlalchemy import SQLAlchemy
 
@@ -75,6 +75,23 @@ def create_app(config_name=None):
     app.register_blueprint(chat_bp)
     app.register_blueprint(analysis_bp)
     app.register_blueprint(admin_bp)
+
+    @app.before_request
+    def enforce_active_account():
+        """Invalidate sessions belonging to accounts deactivated elsewhere."""
+        if not current_user.is_authenticated or current_user.is_active:
+            return None
+
+        logout_user()
+        flash(
+            "This account has been deactivated. Contact the platform administrator for assistance.",
+            "warning",
+        )
+
+        if request.endpoint == "auth.login":
+            return None
+
+        return redirect(url_for("auth.login"))
 
     @app.context_processor
     def inject_debug():
