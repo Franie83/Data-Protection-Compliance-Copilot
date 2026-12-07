@@ -117,6 +117,7 @@ class AssessmentModelTestCase(unittest.TestCase):
     def test_policy_type_is_separately_recorded(self):
         organization = Organization(legal_name="Policy Test Ltd")
         user = User(email="policy@example.test", full_name="Policy User")
+        user.set_password("test-password")
         db.session.add_all([organization, user])
         db.session.flush()
 
