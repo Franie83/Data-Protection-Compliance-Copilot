@@ -3,14 +3,20 @@
 Cookie-authenticated mutations require the session-bound X-CSRF-Token header.
 Administrative account operations are backed by the Flask SQLAlchemy database.
 """
+import hashlib
 import hmac
+import os
 import secrets
+import uuid
 
 from flask import Blueprint, current_app, jsonify, request, session
 from flask_login import current_user, login_user, logout_user
+from werkzeug.utils import secure_filename
 
 from app import db
-from app.models import AuditEvent, User
+from app.models import AuditEvent, Document, User
+from app.services.document_parser import DocumentParser
+from app.services.vector_store import VectorStoreManager
 
 bp = Blueprint("api", __name__, url_prefix="/api")
 
@@ -140,6 +146,188 @@ def api_logout():
         "csrf_token": session["api_csrf_token"],
         "user": None,
     })
+
+
+
+def _document_payload(document, include_content=True):
+    """Return a safe, stable document representation for the React workspace."""
+    payload = {
+        "id": document.id,
+        "filename": document.filename,
+        "status": document.status,
+        "filetype": document.filetype,
+        "policy_type": document.policy_type,
+        "framework": document.framework,
+        "uploadedAt": document.created_at.isoformat() if document.created_at else None,
+        "created_at": document.created_at.isoformat() if document.created_at else None,
+        "content_sha256": document.content_sha256,
+    }
+    if include_content:
+        payload["content"] = document.parsed_text or ""
+    return payload
+
+
+def _document_access_query():
+    """Administrators can review all workspace documents; members see their own."""
+    query = Document.query.filter_by(filetype="policy")
+    if not current_user.is_admin:
+        query = query.filter_by(user_id=current_user.id)
+    return query
+
+
+def _document_storage_directory():
+    directory = current_app.config["UPLOAD_FOLDER"]
+    os.makedirs(directory, exist_ok=True)
+    return directory
+
+
+@bp.get("/documents")
+def api_list_documents():
+    """List persistent policy documents visible to the authenticated account."""
+    if not current_user.is_authenticated:
+        return jsonify({"error": "Authentication is required."}), 401
+
+    documents = _document_access_query().order_by(
+        Document.created_at.desc(), Document.id.desc()
+    ).all()
+    return jsonify([_document_payload(document) for document in documents])
+
+
+@bp.post("/documents")
+def api_create_document():
+    """Persist a policy document from text JSON or an uploaded supported file."""
+    if not current_user.is_authenticated:
+        return jsonify({"error": "Authentication is required."}), 401
+    if not _require_csrf():
+        return jsonify({"error": "Missing or invalid CSRF token."}), 400
+
+    uploaded_file = request.files.get("file")
+    data = request.get_json(silent=True) if not uploaded_file else None
+    storage_path = None
+
+    if uploaded_file:
+        original_filename = secure_filename(uploaded_file.filename or "")
+        if not original_filename:
+            return jsonify({"error": "A valid filename is required."}), 400
+        if not DocumentParser.allowed_file(original_filename):
+            return jsonify({"error": "Unsupported file format. Use PDF, DOCX, XLSX, XLS or CSV."}), 400
+        file_extension = os.path.splitext(original_filename)[1].lower()
+        storage_name = f"{uuid.uuid4().hex}{file_extension}"
+        storage_path = os.path.join(_document_storage_directory(), storage_name)
+        try:
+            uploaded_file.save(storage_path)
+            raw_text = DocumentParser.extract_text(storage_path)
+            with open(storage_path, "rb") as stored_file:
+                content_hash = hashlib.sha256(stored_file.read()).hexdigest()
+        except Exception as exc:
+            if storage_path and os.path.exists(storage_path):
+                os.remove(storage_path)
+            current_app.logger.warning("Policy document extraction failed: %s", exc)
+            return jsonify({"error": "The document could not be read. Check that it is a valid supported file."}), 400
+        policy_type = request.form.get("policy_type") or None
+        if policy_type not in (None, "external_privacy_policy", "internal_data_protection_policy"):
+            os.remove(storage_path)
+            return jsonify({"error": "Invalid policy type."}), 400
+    else:
+        if not isinstance(data, dict):
+            return jsonify({"error": "Provide a document file or a JSON document payload."}), 400
+        original_filename = secure_filename(str(data.get("filename", "")))
+        content = data.get("content", "")
+        policy_type = data.get("policy_type")
+        if not original_filename:
+            return jsonify({"error": "Filename is required."}), 400
+        if not DocumentParser.allowed_file(original_filename):
+            return jsonify({"error": "Unsupported file format. Use PDF, DOCX, XLSX, XLS or CSV."}), 400
+        if not isinstance(content, str):
+            return jsonify({"error": "Document content must be text."}), 400
+        if policy_type not in (None, "", "external_privacy_policy", "internal_data_protection_policy"):
+            return jsonify({"error": "Invalid policy type."}), 400
+        raw_text = content.strip()
+        # The current React editor submits text, not binary DOCX/PDF bytes.
+        # Store its UTF-8 text privately while retaining the display filename.
+        storage_name = f"{uuid.uuid4().hex}.txt"
+        storage_path = os.path.join(_document_storage_directory(), storage_name)
+        encoded_content = content.encode("utf-8")
+        with open(storage_path, "wb") as stored_file:
+            stored_file.write(encoded_content)
+        content_hash = hashlib.sha256(encoded_content).hexdigest()
+
+    document = Document(
+        user_id=current_user.id,
+        organization_id=current_user.organization_id,
+        filename=original_filename,
+        filepath=storage_path,
+        filetype="policy",
+        policy_type=policy_type or None,
+        parsed_text=raw_text,
+        content_sha256=content_hash,
+        status="processed",
+    )
+    try:
+        db.session.add(document)
+        db.session.flush()
+        event = AuditEvent(
+            organization_id=document.organization_id,
+            actor_id=current_user.id,
+            event_type="document_uploaded",
+            entity_type="Document",
+            entity_id=str(document.id),
+        )
+        event.set_details({
+            "filename": document.filename,
+            "filetype": document.filetype,
+            "policy_type": document.policy_type,
+            "content_sha256": document.content_sha256,
+            "is_blank": not bool((document.parsed_text or "").strip()),
+        })
+        db.session.add(event)
+        db.session.commit()
+        return jsonify(_document_payload(document)), 201
+    except Exception:
+        db.session.rollback()
+        if storage_path and os.path.exists(storage_path):
+            os.remove(storage_path)
+        current_app.logger.exception("Unable to save policy document")
+        return jsonify({"error": "The document could not be saved. No database changes were retained."}), 500
+
+
+@bp.delete("/documents/<int:document_id>")
+def api_archive_document(document_id):
+    """Archive a policy document without deleting its file or history."""
+    if not current_user.is_authenticated:
+        return jsonify({"error": "Authentication is required."}), 401
+    if not _require_csrf():
+        return jsonify({"error": "Missing or invalid CSRF token."}), 400
+
+    document = _document_access_query().filter_by(id=document_id).first()
+    if document is None:
+        return jsonify({"error": "Document not found."}), 404
+    if document.status == "archived":
+        return jsonify({"document": _document_payload(document), "message": "Document is already archived."})
+
+    try:
+        VectorStoreManager().archive_document_records(document.id)
+        document.status = "archived"
+        event = AuditEvent(
+            organization_id=document.organization_id,
+            actor_id=current_user.id,
+            event_type="document_archived",
+            entity_type="Document",
+            entity_id=str(document.id),
+        )
+        event.set_details({
+            "filename": document.filename,
+            "filetype": document.filetype,
+            "policy_type": document.policy_type,
+            "content_sha256": document.content_sha256,
+        })
+        db.session.add(event)
+        db.session.commit()
+        return jsonify({"document": _document_payload(document)})
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Unable to archive policy document %s", document_id)
+        return jsonify({"error": "The document could not be archived. No database changes were saved."}), 500
 
 
 @bp.get("/admin/users")
