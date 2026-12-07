@@ -1,10 +1,15 @@
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 
 from flask_login import UserMixin
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from app import db
+
+
+def _utcnow():
+    """Return naive UTC for compatibility with existing DateTime columns."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def _json_load(value, fallback):
@@ -33,9 +38,9 @@ class Organization(db.Model):
     contact_phone = db.Column(db.String(50), nullable=True)
     processing_activities = db.Column(db.Text, nullable=True)
     profile_data = db.Column(db.Text, nullable=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
     updated_at = db.Column(
-        db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+        db.DateTime, default=_utcnow, onupdate=_utcnow, nullable=False
     )
 
     users = db.relationship("User", back_populates="organization", lazy=True)
@@ -64,7 +69,7 @@ class User(db.Model, UserMixin):
         db.Integer, db.ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True
     )
     role = db.Column(db.String(20), default="user", nullable=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
 
     organization = db.relationship("Organization", back_populates="users")
     documents = db.relationship(
@@ -115,7 +120,7 @@ class Document(db.Model):
     parsed_text = db.Column(db.Text, nullable=True)
     content_sha256 = db.Column(db.String(64), nullable=True, index=True)
     status = db.Column(db.String(50), default="pending")
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
 
     organization = db.relationship("Organization", back_populates="documents")
     analyses = db.relationship(
@@ -149,7 +154,7 @@ class Analysis(db.Model):
     status = db.Column(db.String(50), default="pending")
     overall_score = db.Column(db.Integer, default=0)
     report_data = db.Column(db.Text, nullable=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
 
     @property
     def report_json(self):
@@ -169,7 +174,7 @@ class Conversation(db.Model):
         db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
     topic = db.Column(db.String(200), nullable=False, default="Policy Q&As")
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
 
     messages = db.relationship(
         "ChatMessage", backref="conversation", lazy=True, cascade="all, delete-orphan"
@@ -188,7 +193,7 @@ class ChatMessage(db.Model):
     sender = db.Column(db.String(20), nullable=False)
     text = db.Column(db.Text, nullable=False)
     citations_data = db.Column(db.Text, nullable=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
 
     @property
     def citations(self):
@@ -222,7 +227,7 @@ class RegulatorySourceVersion(db.Model):
     uploaded_by_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
     reviewed_by_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
     review_notes = db.Column(db.Text, nullable=True)
-    uploaded_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    uploaded_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
     reviewed_at = db.Column(db.DateTime, nullable=True)
     activated_at = db.Column(db.DateTime, nullable=True)
 
@@ -253,7 +258,7 @@ class RegulatoryChecklistVersion(db.Model):
     approved_by_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
     approved_at = db.Column(db.DateTime, nullable=True)
     activated_at = db.Column(db.DateTime, nullable=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
 
     source_version = db.relationship("RegulatorySourceVersion", back_populates="checklist_versions")
     approved_by = db.relationship("User", foreign_keys=[approved_by_id])
@@ -302,7 +307,7 @@ class ComplianceAssessment(db.Model):
     assessment_snapshot = db.Column(db.Text, nullable=True)
     report_storage_key = db.Column(db.String(700), nullable=True)
     completed_at = db.Column(db.DateTime, nullable=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
 
     organization = db.relationship("Organization", back_populates="assessments")
     requested_by = db.relationship("User", foreign_keys=[requested_by_id])
@@ -362,7 +367,7 @@ class AssessmentPolicyEvidence(db.Model):
     document_sha256_snapshot = db.Column(db.String(64), nullable=True)
     evidence_storage_key = db.Column(db.String(700), nullable=True)
     evidence_metadata = db.Column(db.Text, nullable=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
 
     assessment = db.relationship("ComplianceAssessment", back_populates="policy_evidence")
     document = db.relationship("Document", back_populates="external_policy_evidence")
@@ -401,9 +406,9 @@ class PaymentTransaction(db.Model):
     provider_transaction_id = db.Column(db.String(120), nullable=True)
     verification_data = db.Column(db.Text, nullable=True)
     paid_at = db.Column(db.DateTime, nullable=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    created_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
     updated_at = db.Column(
-        db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+        db.DateTime, default=_utcnow, onupdate=_utcnow, nullable=False
     )
 
     organization = db.relationship("Organization")
@@ -433,7 +438,7 @@ class ComplianceCertificate(db.Model):
     certificate_number = db.Column(db.String(100), unique=True, nullable=False, index=True)
     score_at_issue = db.Column(db.Numeric(5, 2), nullable=False)
     status = db.Column(db.String(30), nullable=False, default="issued", index=True)
-    issued_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    issued_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
     expires_at = db.Column(db.DateTime, nullable=True)
     revoked_at = db.Column(db.DateTime, nullable=True)
     revocation_reason = db.Column(db.Text, nullable=True)
@@ -457,7 +462,7 @@ class AuditEvent(db.Model):
     entity_type = db.Column(db.String(80), nullable=True)
     entity_id = db.Column(db.String(100), nullable=True)
     details_data = db.Column(db.Text, nullable=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=_utcnow, nullable=False, index=True)
 
     actor = db.relationship("User", back_populates="audit_events")
     organization = db.relationship("Organization")
@@ -481,6 +486,6 @@ class PaystackWebhookEvent(db.Model):
     transaction_reference = db.Column(db.String(120), nullable=True, index=True)
     payload_sha256 = db.Column(db.String(64), nullable=False)
     processing_status = db.Column(db.String(30), nullable=False, default="received", index=True)
-    received_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    received_at = db.Column(db.DateTime, default=_utcnow, nullable=False)
     processed_at = db.Column(db.DateTime, nullable=True)
     failure_reason = db.Column(db.Text, nullable=True)
