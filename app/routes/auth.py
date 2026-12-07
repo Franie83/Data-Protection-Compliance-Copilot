@@ -80,6 +80,10 @@ def login():
             flash("Invalid email or password. Please verify credentials.", "danger")
             return render_template('auth/login.html')
 
+        if not user.is_active:
+            flash("This account has been deactivated. Contact the platform administrator for assistance.", "warning")
+            return render_template('auth/login.html')
+
         # Log user in
         login_user(user, remember=remember)
         
@@ -129,8 +133,12 @@ def quick_login():
     full_name = f"{role.capitalize()} User"
     
     user = User.query.filter_by(email=email).first()
+    if user and not user.is_active:
+        flash("This demo account has been deactivated.", "danger")
+        return redirect(url_for('auth.login'))
+
     if not user:
-        # Create a demo user for this role (no 'is_active' parameter)
+        # Create a demo user for this role
         user = User(
             email=email,
             full_name=full_name,
