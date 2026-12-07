@@ -15,11 +15,11 @@ app.use(express.json({ limit: "20mb" }));
 // Required in production, where Express serves the built React application.
 const flaskApiBaseUrl = (process.env.FLASK_API_URL || "http://127.0.0.1:5000").replace(/\/+$/, "");
 
-app.use(["/api/auth", "/api/admin"], async (req, res) => {
+app.use(["/api/auth", "/api/admin", "/api/regulations"], async (req, res) => {
   try {
     const targetUrl = new URL(req.originalUrl, flaskApiBaseUrl);
     const headers: Record<string, string> = {};
-    for (const headerName of ["cookie", "x-csrf-token", "content-type", "accept"]) {
+    for (const headerName of ["cookie", "x-csrf-token", "content-type", "content-length", "accept"]) {
       const headerValue = req.headers[headerName];
       if (typeof headerValue === "string") headers[headerName] = headerValue;
     }
@@ -33,6 +33,16 @@ app.use(["/api/auth", "/api/admin"], async (req, res) => {
     if (req.method !== "GET" && req.method !== "HEAD" && req.body !== undefined) {
       requestOptions.body = JSON.stringify(req.body);
       headers["content-type"] = "application/json";
+    } else if (
+      req.method !== "GET" &&
+      req.method !== "HEAD" &&
+      typeof req.headers["content-type"] === "string" &&
+      req.headers["content-type"].toLowerCase().startsWith("multipart/form-data")
+    ) {
+      // Preserve multipart uploads as a stream so Flask receives the original
+      // boundary and file bytes instead of an empty JSON body.
+      requestOptions.body = req as any;
+      (requestOptions as RequestInit & { duplex: "half" }).duplex = "half";
     }
 
     const upstream = await fetch(targetUrl, requestOptions);
