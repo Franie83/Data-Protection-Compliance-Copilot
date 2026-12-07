@@ -141,7 +141,7 @@ class ApiAuthenticationTestCase(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(User.query.count(), 1)
 
-    def test_local_demo_quick_access_creates_admin_and_user_accounts(self):
+    def test_local_demo_quick_access_creates_all_three_role_accounts(self):
         self.app.config["DEBUG"] = True
         self.app.config["ENABLE_DEMO_LOGINS"] = True
 
