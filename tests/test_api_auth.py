@@ -285,7 +285,7 @@ class ApiAuthenticationTestCase(unittest.TestCase):
         self.assertEqual(reactivate_response.status_code, 200)
         self.assertTrue(admin.is_active)
 
-    def test_super_admin_cannot_remove_last_active_super_admin(self):
+    def test_super_admin_cannot_deactivate_own_account(self):
         super_admin = self.create_account("root@example.org", "super_admin")
         token = self.login_as(super_admin)
 
