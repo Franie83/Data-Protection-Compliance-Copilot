@@ -41,6 +41,10 @@ export default function App() {
   // User Authentication & Session States
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
+  const [csrfToken, setCsrfToken] = useState("");
+  const [typedPassword, setTypedPassword] = useState("");
+  const [authLoading, setAuthLoading] = useState(true);
+  const [isSigningIn, setIsSigningIn] = useState(false);
   
   // Admin Regulatory Document Management
   const [regulationsData, setRegulationsData] = useState<any>(null);
@@ -63,35 +67,91 @@ export default function App() {
   const [userRole, setUserRole] = useState<"admin" | "user">("user");
   const [userFeedback, setUserFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
-  const handleSignOut = () => {
-    setCurrentUser(null);
-    setLoginError("");
-    setTypedEmail("");
-    setActiveTab("dashboard");
+  const loadWorkspace = async () => {
+    await Promise.all([fetchDocuments(), fetchUsers(), fetchRegulations()]);
   };
 
-  const handleSignIn = (emailToUse?: string) => {
+  const initializeSession = async () => {
+    try {
+      const response = await fetch("/api/auth/session", { credentials: "include" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Unable to check the sign-in session.");
+      setCsrfToken(data.csrf_token || "");
+      if (data.authenticated && data.user) {
+        setCurrentUser(data.user);
+        await loadWorkspace();
+      } else {
+        setCurrentUser(null);
+      }
+    } catch (error) {
+      console.error("Unable to initialize Flask session:", error);
+      setLoginError("The authentication service is unavailable. Please try again.");
+      setCurrentUser(null);
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleSignOut = async () => {
     setLoginError("");
-    const targetEmail = (emailToUse || typedEmail).trim().toLowerCase();
-    if (!targetEmail) {
-      setLoginError("Please enter or select a valid email address.");
+    try {
+      const response = await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "include",
+        headers: { "X-CSRF-Token": csrfToken },
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Sign out failed.");
+      setCsrfToken(data.csrf_token || "");
+      setCurrentUser(null);
+      setTypedEmail("");
+      setTypedPassword("");
+      setAllUsers([]);
+      setDocuments([]);
+      setAudits([]);
+      setChatMessages([]);
+      setCurrentAudit(null);
+      setActiveTab("dashboard");
+    } catch (error: any) {
+      setLoginError(error.message || "Unable to sign out. Please retry.");
+    }
+  };
+
+  const handleSignIn = async () => {
+    setLoginError("");
+    const targetEmail = typedEmail.trim().toLowerCase();
+    if (!targetEmail || !typedPassword) {
+      setLoginError("Enter your email address and password.");
       return;
     }
-    const foundUser = allUsers.find(u => u.email.toLowerCase() === targetEmail);
-    if (foundUser) {
-      setCurrentUser(foundUser);
+    setIsSigningIn(true);
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrfToken,
+        },
+        body: JSON.stringify({ email: targetEmail, password: typedPassword }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Invalid email or password.");
+      setCsrfToken(data.csrf_token || "");
+      setCurrentUser(data.user);
       setTypedEmail("");
-      setLoginError("");
-    } else {
-      setLoginError("No configured account matches that email address. Select from the Sandbox accounts list below or register in User Administration first.");
+      setTypedPassword("");
+      await loadWorkspace();
+    } catch (error: any) {
+      setLoginError(error.message || "Authentication failed. Please try again.");
+    } finally {
+      setIsSigningIn(false);
     }
   };
 
-  // Load documents, audits, and users on startup
+  // Restore identity only from the server-side Flask session.
   useEffect(() => {
-    fetchDocuments();
-    fetchUsers();
-    fetchRegulations();
+    initializeSession();
   }, []);
 
   const fetchRegulations = async () => {
@@ -119,17 +179,6 @@ export default function App() {
       const res = await fetch("/api/users");
       const data = await res.json();
       setAllUsers(data);
-      if (data.length > 0) {
-        // Automatically default sign-in status to our admin seed account initially
-        const adminSeed = data.find((u: any) => u.role === "admin") || data[0];
-        setCurrentUser(prev => {
-          if (prev) {
-            // Keep current user updated with values from database changes
-            return data.find((u: any) => u.id === prev.id) || prev;
-          }
-          return adminSeed;
-        });
-      }
     } catch (e) {
       console.error("Failed to load users list from server:", e);
     }
@@ -236,19 +285,6 @@ export default function App() {
     setUserEmail("");
     setUserOrg("");
     setUserRole("user");
-  };
-
-  const handleFastSwitchUser = (role: "admin" | "user") => {
-    // Find the default users seeded corresponding to selection
-    const targetUser = allUsers.find(u => u.role === role);
-    if (targetUser) {
-      setCurrentUser(targetUser);
-      setUserFeedback(null);
-      // Auto redirect to safe tab out of admin section if switching to non-admin
-      if (role !== "admin" && activeTab === "users_management") {
-        setActiveTab("dashboard");
-      }
-    }
   };
 
   const deleteDocument = async (id: number) => {
@@ -742,40 +778,25 @@ export default function App() {
           </div>
           
           <div className="flex items-center space-x-2">
-            {currentUser ? (
-              <>
-                <span className="text-slate-500 font-bold font-mono text-[9px] uppercase tracking-wider mr-1">Switch Board:</span>
-                <button
-                  onClick={() => handleFastSwitchUser("admin")}
-                  className={`flex items-center space-x-1 px-3 py-1.5 rounded-lg text-[11px] font-bold transition border cursor-pointer ${currentUser?.role === "admin" ? "bg-purple-700 text-white border-purple-800 shadow-sm" : "bg-white text-purple-800 border-purple-200 hover:bg-purple-50"}`}
-                >
-                  <UserCheck className="h-3 w-3" />
-                  <span>🔑 Seeded Admin</span>
-                </button>
-                <button
-                  onClick={() => handleFastSwitchUser("user")}
-                  className={`flex items-center space-x-1 px-3 py-1.5 rounded-lg text-[11px] font-bold transition border cursor-pointer ${currentUser?.role === "user" ? "bg-sky-700 text-white border-sky-850 shadow-sm" : "bg-white text-sky-800 border-sky-200 hover:bg-sky-50"}`}
-                >
-                  <UserCheck className="h-3 w-3" />
-                  <span>👤 Seeded End User</span>
-                </button>
-                <button
-                  onClick={handleSignOut}
-                  className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition cursor-pointer ml-3"
-                  title="Sign Out of sandbox session"
-                >
-                  <LogOut className="h-3 w-3" />
-                  <span>Sign Out</span>
-                </button>
-              </>
-            ) : (
-              <span className="text-slate-400 text-[10px] font-mono">Select a Profile below to Login</span>
+            {currentUser && (
+              <button
+                onClick={handleSignOut}
+                className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition cursor-pointer"
+                title="Sign out of your authenticated account"
+              >
+                <LogOut className="h-3 w-3" />
+                <span>Sign Out</span>
+              </button>
             )}
           </div>
         </div>
       </div>
 
-      {!currentUser ? (
+      {authLoading ? (
+        <div className="flex-grow flex items-center justify-center px-4 py-16">
+          <p className="text-sm text-slate-500">Checking secure sign-in session…</p>
+        </div>
+      ) : !currentUser ? (
         <div className="flex-grow max-w-md w-full mx-auto px-4 py-16 flex flex-col justify-center animate-fade-in" id="login_portal_block">
           <div className="bg-white border border-slate-200 rounded-3xl p-8 shadow-xl space-y-6">
             <div className="text-center space-y-1.5">
@@ -784,7 +805,7 @@ export default function App() {
               </div>
               <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">Sign In to Copilot</h2>
               <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                Authenticate your compliance credential or select an active profile role below.
+                Sign in with the email address and password assigned to your DPCC account.
               </p>
             </div>
 
@@ -814,58 +835,28 @@ export default function App() {
 
               <div>
                 <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono mb-1">Password Credentials</label>
-                <input 
-                  type="password" 
-                  placeholder="••••••••" 
-                  disabled
-                  value="sandbox-mode-enabled"
-                  className="w-full text-xs px-3 py-3 rounded-xl border border-slate-200 bg-slate-100/60 text-slate-450 focus:outline-none cursor-not-allowed"
+                <input
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  placeholder="Enter your password"
+                  value={typedPassword}
+                  onChange={(e) => setTypedPassword(e.target.value)}
+                  className="w-full text-xs px-3 py-3 rounded-xl border border-slate-300 focus:border-slate-900 focus:outline-none bg-white transition"
                 />
-                <span className="text-[9px] text-slate-400 block mt-1 leading-relaxed">
-                  🔒 Password enforcement is unlocked during active development. Direct email validation is enabled.
-                </span>
               </div>
 
               <button 
                 type="submit" 
-                className="w-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold py-3 px-4 rounded-xl transition shadow-md hover:shadow-slate-900/10 cursor-pointer flex items-center justify-center space-x-1.5"
+                disabled={isSigningIn || !csrfToken}
+                className="w-full bg-slate-900 hover:bg-slate-800 disabled:opacity-60 disabled:cursor-not-allowed text-white text-xs font-bold py-3 px-4 rounded-xl transition shadow-md hover:shadow-slate-900/10 cursor-pointer flex items-center justify-center space-x-1.5"
               >
                 <LogIn className="h-4 w-4" />
-                <span>Verify & Unlock Sandbox</span>
+                <span>{isSigningIn ? "Signing In…" : "Sign In Securely"}</span>
               </button>
             </form>
 
-            <div className="border-t border-slate-150 pt-4 text-center">
-              <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest font-mono">Quick Access Sandbox Profiles</span>
-              
-              <div className="grid grid-cols-1 gap-2 mt-3 text-left">
-                {allUsers.length > 0 ? (
-                  allUsers.map((u) => (
-                    <button
-                      key={u.id}
-                      type="button"
-                      onClick={() => handleSignIn(u.email)}
-                      className="w-full flex items-center justify-between p-3 rounded-xl border border-slate-200 hover:border-violet-300 hover:bg-violet-50/20 transition cursor-pointer text-xs"
-                    >
-                      <div className="flex items-center space-x-2">
-                        <div className={`h-7 w-7 rounded-full flex items-center justify-center font-bold text-[10px] uppercase ${u.role === "admin" ? "bg-purple-100 text-purple-700 font-bold" : "bg-sky-100 text-sky-700"}`}>
-                          {u.full_name?.charAt(0) || "U"}
-                        </div>
-                        <div className="text-left">
-                          <p className="font-bold text-slate-800">{u.full_name}</p>
-                          <p className="text-[10px] text-slate-500 font-mono">{u.email}</p>
-                        </div>
-                      </div>
-                      <span className={`px-2 py-0.5 rounded text-[9px] font-extrabold font-mono border uppercase tracking-wider ${u.role === "admin" ? "bg-purple-50 text-purple-700 border-purple-200" : "bg-sky-50 text-sky-700 border-sky-200"}`}>
-                        {u.role}
-                      </span>
-                    </button>
-                  ))
-                ) : (
-                  <span className="text-xs text-slate-400 italic text-center block py-2">Seeding credentials index, please wait...</span>
-                )}
-              </div>
-            </div>
+
           </div>
         </div>
       ) : (

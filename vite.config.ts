@@ -12,6 +12,14 @@ export default defineConfig(() => {
       },
     },
     server: {
+      // Proxy the new authentication endpoints to Flask. Legacy Express
+      // business endpoints remain available during phased migration.
+      proxy: {
+        '/api/auth': {
+          target: process.env.FLASK_API_URL || 'http://127.0.0.1:5000',
+          changeOrigin: true,
+        },
+      },
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modifyâfile watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
