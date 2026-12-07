@@ -98,11 +98,13 @@
                                         </a>
                                     {% endif %}
 
+                                    {% if audit.status != 'archived' %}
                                     <form action="{{ url_for('analysis.delete_analysis', analysis_id=audit.id) }}" method="POST" onsubmit="return confirm('Archive this assessment? Its report and findings will remain retained and accessible.')" class="m-0">
-                                        <button type="submit" class="text-rose-500 hover:text-rose-700 text-xs hover:underline font-medium transition cursor-pointer">
-                                            Purge
+                                        <button type="submit" class="text-slate-600 hover:text-slate-900 text-xs hover:underline font-medium transition cursor-pointer">
+                                            Archive
                                         </button>
                                     </form>
+                                    {% endif %}
                                 </div>
                             </div>
                         {% endfor %}
