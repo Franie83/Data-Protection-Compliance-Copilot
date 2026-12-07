@@ -43,7 +43,10 @@ def restrict_to_admins():
 @bp.route("/users", methods=["GET"])
 def users():
     """List user accounts and their activation state."""
-    accounts = User.query.order_by(User.created_at.desc(), User.id.desc()).all()
+    account_query = User.query
+    if not current_user.is_super_admin:
+        account_query = account_query.filter_by(role="user")
+    accounts = account_query.order_by(User.created_at.desc(), User.id.desc()).all()
     active_admin_count = User.query.filter_by(role="admin", is_active=True).count()
     csrf_token = session.get("account_management_csrf")
     if not csrf_token:
@@ -64,6 +67,8 @@ def deactivate_user(user_id):
     target = db.session.get(User, user_id)
     if target is None:
         abort(404)
+    if target.role != "user" and not current_user.is_super_admin:
+        abort(403)
 
     if target.id == current_user.id:
         flash("You cannot deactivate your own administrator account.", "danger")
@@ -73,13 +78,23 @@ def deactivate_user(user_id):
         flash("This account is already deactivated.", "info")
         return redirect(url_for("admin.users"))
 
-    if target.is_admin:
+    if target.role == "admin":
         active_admin_count = User.query.filter_by(
             role="admin", is_active=True
         ).count()
         if active_admin_count <= 1:
             flash(
                 "The last active administrator account cannot be deactivated.",
+                "danger",
+            )
+            return redirect(url_for("admin.users"))
+    if target.role == "super_admin":
+        active_super_admin_count = User.query.filter_by(
+            role="super_admin", is_active=True
+        ).count()
+        if active_super_admin_count <= 1:
+            flash(
+                "The last active Super Administrator account cannot be deactivated.",
                 "danger",
             )
             return redirect(url_for("admin.users"))
@@ -121,6 +136,8 @@ def reactivate_user(user_id):
     target = db.session.get(User, user_id)
     if target is None:
         abort(404)
+    if target.role != "user" and not current_user.is_super_admin:
+        abort(403)
 
     if target.is_active:
         flash("This account is already active.", "info")
