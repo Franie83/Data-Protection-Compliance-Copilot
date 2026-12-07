@@ -167,6 +167,8 @@ class ApiAuthenticationTestCase(unittest.TestCase):
             self.assertIsNotNone(account)
             self.assertTrue(account.is_active)
             self.assertTrue(account.password_hash)
+            self.assertEqual(account.is_admin, role in {"admin", "super_admin"})
+            self.assertEqual(account.is_super_admin, role == "super_admin")
 
             logout_response = self.client.post(
                 "/api/auth/logout",
@@ -254,6 +256,33 @@ class ApiAuthenticationTestCase(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.get_json()["user"]["role"], "admin")
+
+    def test_super_admin_can_update_deactivate_and_reactivate_admin_accounts(self):
+        super_admin = self.create_account("root@example.org", "super_admin")
+        admin = self.create_account("managed-admin@example.org", "admin")
+        token = self.login_as(super_admin)
+
+        update_response = self.client.put(
+            f"/api/admin/users/{admin.id}",
+            json={"full_name": "Updated Admin", "role": "admin"},
+            headers={"X-CSRF-Token": token},
+        )
+        self.assertEqual(update_response.status_code, 200)
+        self.assertEqual(update_response.get_json()["user"]["full_name"], "Updated Admin")
+
+        deactivate_response = self.client.post(
+            f"/api/admin/users/{admin.id}/deactivate",
+            headers={"X-CSRF-Token": token},
+        )
+        self.assertEqual(deactivate_response.status_code, 200)
+        self.assertFalse(admin.is_active)
+
+        reactivate_response = self.client.post(
+            f"/api/admin/users/{admin.id}/reactivate",
+            headers={"X-CSRF-Token": token},
+        )
+        self.assertEqual(reactivate_response.status_code, 200)
+        self.assertTrue(admin.is_active)
 
     def test_super_admin_cannot_remove_last_active_super_admin(self):
         super_admin = self.create_account("root@example.org", "super_admin")
