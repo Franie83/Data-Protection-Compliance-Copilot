@@ -86,12 +86,13 @@
                                         </span>
                                     {% endif %}
 
-                                    <!-- Delete file layout form button -->
+                                    {% if doc.status != 'archived' %}
                                     <form action="{{ url_for('upload.delete_document', doc_id=doc.id) }}" method="POST" onsubmit="return confirm('Archive this policy document? The source file, assessment references and audit history will be retained.')" class="m-0">
-                                        <button type="submit" class="text-rose-500 hover:text-rose-700 text-xs hover:underline font-medium transition cursor-pointer">
-                                            Purge
+                                        <button type="submit" class="text-slate-600 hover:text-slate-900 text-xs hover:underline font-medium transition cursor-pointer">
+                                            Archive
                                         </button>
                                     </form>
+                                    {% endif %}
                                 </div>
                             </div>
                         {% endfor %}
