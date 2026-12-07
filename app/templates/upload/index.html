@@ -68,7 +68,11 @@
 
                                 <div class="flex items-center space-x-4 w-full sm:w-auto justify-end">
                                     <!-- Status indicator tag -->
-                                    {% if doc.status == 'processed' %}
+                                    {% if doc.status == 'archived' %}
+                                        <span class="bg-slate-100 text-slate-600 border border-slate-200 text-xs px-2.5 py-0.5 rounded font-medium">
+                                            Archived — retained
+                                        </span>
+                                    {% elif doc.status == 'processed' %}
                                         <span class="bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs px-2.5 py-0.5 rounded font-medium flex items-center space-x-1">
                                             <span>●</span> <span>Ready for AI</span>
                                         </span>
