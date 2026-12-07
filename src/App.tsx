@@ -2031,7 +2031,7 @@ export default function App() {
                             <td className="py-4 px-4 text-slate-500 font-semibold">{u.organization_name || "N/A"}</td>
                             <td className="py-4 px-4">
                               <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border uppercase tracking-wider ${u.role === "super_admin" ? "bg-emerald-100 text-emerald-800 border-emerald-200" : u.role === "admin" ? "bg-purple-100 text-purple-850 border-purple-200" : "bg-slate-100 text-slate-800 border-slate-200"}`}>
-                                {u.role}
+                                {u.role === "super_admin" ? "Super Admin" : u.role === "admin" ? "Admin" : "User"}
                               </span>
                             </td>
                             <td className="py-4 px-4">
