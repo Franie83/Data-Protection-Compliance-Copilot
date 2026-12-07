@@ -128,14 +128,12 @@ def send_message(conv_id):
 @bp.route('/delete/<int:conv_id>', methods=['POST'])
 @login_required
 def delete_conversation(conv_id):
-    """Closes and deletes historical conversation logs."""
-    conv = Conversation.query.filter_by(id=conv_id, user_id=current_user.id).first_or_404()
-    try:
-        db.session.delete(conv)
-        db.session.commit()
-        flash("Consultation thread permanently archived.", "success")
-    except Exception as e:
-        db.session.rollback()
-        flash(f"Error purging thread logs: {str(e)}", "danger")
-        
-    return redirect(url_for('chat.index'))
+    """Legacy endpoint retained but destructive conversation deletion is disabled."""
+    Conversation.query.filter_by(
+        id=conv_id, user_id=current_user.id
+    ).first_or_404()
+    flash(
+        "Conversation deletion is disabled so consultation history remains retained.",
+        "info",
+    )
+    return redirect(url_for("chat.index"))
