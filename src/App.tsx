@@ -52,6 +52,10 @@ export default function App() {
   const [selectedRegFramework, setSelectedRegFramework] = useState("ndpa_2023");
   const [regFileContent, setRegFileContent] = useState("");
   const [regFileName, setRegFileName] = useState("");
+  const [regVersionLabel, setRegVersionLabel] = useState("");
+  const [regSourceFile, setRegSourceFile] = useState<File | null>(null);
+  const [selectedChecklistId, setSelectedChecklistId] = useState<number | null>(null);
+  const [regChecklistDraft, setRegChecklistDraft] = useState("[]");
   const [isSavingReg, setIsSavingReg] = useState(false);
   const [regFeedback, setRegFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const [adminDocTabMode, setAdminDocTabMode] = useState<"regulations" | "corporate">("regulations");
@@ -162,11 +166,12 @@ export default function App() {
 
   const fetchRegulations = async () => {
     try {
-      const res = await fetch("/api/regulations");
+      const res = await fetch("/api/regulations", { credentials: "include" });
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Unable to load regulatory versions.");
       setRegulationsData(data);
     } catch (e) {
-      console.error("Failed to load regulations list from server:", e);
+      console.error("Failed to load regulatory versions from Flask:", e);
     }
   };
 
@@ -359,42 +364,125 @@ export default function App() {
     }
   };
 
-  // Handles updating active state regulatory laws
+  // Upload a new regulatory source version. Uploading never activates it.
   const handleSaveRegulation = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!regFileContent.trim()) {
-      setRegFeedback({ type: "error", message: "Regulatory text content cannot be blank." });
+    if (!regVersionLabel.trim()) {
+      setRegFeedback({ type: "error", message: "Enter a unique source version label before uploading." });
+      return;
+    }
+    if (!regSourceFile && !regFileContent.trim()) {
+      setRegFeedback({ type: "error", message: "Choose a source file or provide extracted source text." });
       return;
     }
     setIsSavingReg(true);
     setRegFeedback(null);
     try {
-      const res = await fetch("/api/regulations", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          framework: selectedRegFramework,
+      const headers: Record<string, string> = { "X-CSRF-Token": csrfToken };
+      let body: BodyInit;
+      if (regSourceFile) {
+        const form = new FormData();
+        form.append("file", regSourceFile);
+        form.append("instrument_key", selectedRegFramework);
+        form.append("version_label", regVersionLabel.trim());
+        body = form;
+      } else {
+        headers["Content-Type"] = "application/json";
+        body = JSON.stringify({
+          instrument_key: selectedRegFramework,
+          version_label: regVersionLabel.trim(),
+          filename: regFileName.trim() || (selectedRegFramework + "-" + regVersionLabel.trim() + ".pdf"),
           content: regFileContent,
-          filename: regFileName.trim() || undefined
-        })
+        });
+      }
+      const res = await fetch("/api/admin/regulations", {
+        method: "POST", credentials: "include", headers, body,
       });
       const data = await res.json();
-      if (res.ok) {
-        setRegFeedback({
-          type: "success",
-          message: `Successfully synchronized the regulatory standards reference document for ${
-            selectedRegFramework === "edo_digital" ? "Edo Digital Policy" : 
-            selectedRegFramework === "ndpa_2023" ? "NDPA 2023" : "NDPR 2019"
-          }!`
-        });
-        await fetchRegulations();
-      } else {
-        setRegFeedback({ type: "error", message: data.error || "Failed to update framework database." });
-      }
+      if (!res.ok) throw new Error(data.error || "Regulatory source upload failed.");
+      const sourceId = data.source.id;
+      const compared = await fetch("/api/admin/regulations/" + sourceId + "/compare", {
+        method: "POST", credentials: "include",
+        headers: { "X-CSRF-Token": csrfToken },
+      });
+      const compareData = await compared.json();
+      if (!compared.ok) throw new Error("Source was saved but comparison failed: " + (compareData.error || "Unknown error"));
+      setRegFeedback({
+        type: "success",
+        message: "Version " + regVersionLabel.trim() + " was saved pending review. A text comparison proposal was created; this version is not active until its source and revised checklist are separately approved and activated.",
+      });
+      setRegVersionLabel("");
+      setRegSourceFile(null);
+      await fetchRegulations();
     } catch (err: any) {
-      setRegFeedback({ type: "error", message: err.message || "An unexpected network error occurred." });
+      setRegFeedback({ type: "error", message: err.message || "The regulatory source operation failed." });
     } finally {
       setIsSavingReg(false);
+    }
+  };
+
+  const reviseRegulatoryChecklist = async () => {
+    if (!selectedChecklistId) return;
+    try {
+      const items = JSON.parse(regChecklistDraft);
+      const response = await fetch("/api/admin/regulations/checklists/" + selectedChecklistId + "/revise", {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+        body: JSON.stringify({ items }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Checklist revision failed.");
+      setRegFeedback({ type: "success", message: "Checklist criteria saved. Review the legal references, then approve the checklist separately." });
+      await fetchRegulations();
+    } catch (err: any) {
+      setRegFeedback({ type: "error", message: err instanceof SyntaxError ? "Checklist editor must contain valid JSON." : (err.message || "Checklist revision failed.") });
+    }
+  };
+
+  const reviewRegulatorySource = async (sourceId: number) => {
+    try {
+      const response = await fetch("/api/admin/regulations/" + sourceId + "/review", {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+        body: JSON.stringify({ decision: "approve", notes: "Reviewed by an authorised administrator." }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Source approval failed.");
+      setRegFeedback({ type: "success", message: "Source approved. Checklist approval and activation are still required." });
+      await fetchRegulations();
+    } catch (err: any) {
+      setRegFeedback({ type: "error", message: err.message || "Source approval failed." });
+    }
+  };
+
+  const reviewRegulatoryChecklist = async (checklistId: number) => {
+    try {
+      const response = await fetch("/api/admin/regulations/checklists/" + checklistId + "/review", {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+        body: JSON.stringify({ decision: "approve", notes: "Checklist criteria and source references reviewed by an authorised administrator." }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Checklist approval failed.");
+      setRegFeedback({ type: "success", message: "Checklist approved. The source and checklist can now be activated together." });
+      await fetchRegulations();
+    } catch (err: any) {
+      setRegFeedback({ type: "error", message: err.message || "Checklist approval failed." });
+    }
+  };
+
+  const activateRegulatorySource = async (sourceId: number) => {
+    try {
+      const response = await fetch("/api/admin/regulations/" + sourceId + "/activate", {
+        method: "POST", credentials: "include",
+        headers: { "X-CSRF-Token": csrfToken },
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Activation failed.");
+      setRegFeedback({ type: "success", message: "Approved source and checklist activated for new assessments. Earlier versions remain retained." });
+      await fetchRegulations();
+    } catch (err: any) {
+      setRegFeedback({ type: "error", message: err.message || "Activation failed." });
     }
   };
 
@@ -1070,9 +1158,9 @@ export default function App() {
                     <div className="space-y-6">
                       <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-6">
                         <div>
-                          <h2 className="text-base font-extrabold text-slate-900">Edo State Governance Matrix: Configure Official Regulatory Standards</h2>
+                          <h2 className="text-base font-extrabold text-slate-900">National Data Protection Regulatory Source Management</h2>
                           <p className="text-xs text-slate-500 mt-1">
-                            As an Administrator, select a key national/subnational standard to upload or edit the guidelines. Compliance Audits will compare user files against these active clauses in real-time.
+                            Manage versioned NDPA 2023 and GAID 2025 sources. New uploads are retained as pending versions; no source or checklist becomes active without explicit administrator review and approval.
                           </p>
                         </div>
 
@@ -1089,94 +1177,101 @@ export default function App() {
                         <form onSubmit={handleSaveRegulation} className="space-y-5">
                           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                             <div>
-                              <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono mb-1.5">1. Target Regulatory Framework</label>
-                              <select 
-                                value={selectedRegFramework} 
-                                onChange={(e) => setSelectedRegFramework(e.target.value)}
-                                className="w-full text-xs px-3.5 py-3 rounded-xl border border-slate-200 focus:border-slate-900 focus:outline-none bg-white font-medium text-slate-800"
-                              >
-                                <option value="ndpa_2023">Nigeria Data Protection Act (NDPA) 2023</option>
-                                <option value="ndpr_2019">Nigeria Data Protection Regulation (NDPR) 2019</option>
-                                <option value="edo_digital">Edo State Digital Policy</option>
+                              <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono mb-1.5">1. Regulatory Instrument</label>
+                              <select value={selectedRegFramework} onChange={(e) => setSelectedRegFramework(e.target.value)} className="w-full text-xs px-3.5 py-3 rounded-xl border border-slate-200 bg-white font-medium text-slate-800">
+                                <option value="ndpa_2023">Nigeria Data Protection Act 2023</option>
+                                <option value="gaid_2025">GAID 2025</option>
                               </select>
                             </div>
-
-                            <div className="md:col-span-2">
-                              <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono mb-1.5">2. Document Reference Identifier</label>
-                              <input 
-                                type="text" 
-                                required 
-                                placeholder="nigeria_data_protection_act_2023.txt"
-                                value={regFileName}
-                                onChange={(e) => setRegFileName(e.target.value)}
-                                className="w-full text-xs px-3.5 py-3 rounded-xl border border-slate-200 focus:border-slate-900 focus:outline-none"
-                              />
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono mb-1.5">2. Source Version Label</label>
+                              <input type="text" required maxLength={80} placeholder="e.g. official-2025-revision-1" value={regVersionLabel} onChange={(e) => setRegVersionLabel(e.target.value)} className="w-full text-xs px-3.5 py-3 rounded-xl border border-slate-200" />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono mb-1.5">3. Source Filename (text mode)</label>
+                              <input type="text" placeholder="official_source.pdf" value={regFileName} onChange={(e) => setRegFileName(e.target.value)} className="w-full text-xs px-3.5 py-3 rounded-xl border border-slate-200" />
                             </div>
                           </div>
-
                           <div>
-                            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono mb-1.5 font-mono">3. Official Guidelines Clauses (One clause per double-newline paragraph)</label>
-                            <textarea 
-                              required 
-                              rows={8}
-                              placeholder="Type or paste the official state regulatory clauses or articles here..."
-                              value={regFileContent}
-                              onChange={(e) => setRegFileContent(e.target.value)}
-                              className="w-full text-xs px-3.5 py-3 rounded-xl border border-slate-200 focus:border-slate-900 focus:outline-none font-mono leading-relaxed"
-                            />
-                            <p className="text-[10px] text-slate-400 mt-1.5">
-                              ℹ️ Pro-tip: Separate articles or paragraphs with blank lines. They will be indexed into the AI RAG search database dynamically.
-                            </p>
+                            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono mb-1.5">4. Upload official source document</label>
+                            <input type="file" accept=".pdf,.docx,.xlsx,.xls,.csv" onChange={(e) => setRegSourceFile(e.target.files?.[0] || null)} className="w-full text-xs px-3.5 py-3 rounded-xl border border-slate-200 bg-white" />
+                            <p className="text-[10px] text-slate-400 mt-1.5">PDF, DOCX, XLSX, XLS and CSV are supported. PDF extraction includes OCR where configured. Alternatively, paste extracted source text below.</p>
                           </div>
-
-                          <button 
-                            type="submit" 
-                            disabled={isSavingReg}
-                            className="bg-emerald-600 hover:bg-emerald-550 text-slate-950 text-xs font-bold px-6 py-3 rounded-xl shadow transition disabled:opacity-50 cursor-pointer uppercase tracking-wider flex items-center space-x-1.5"
-                          >
-                            {isSavingReg ? (
-                              <>
-                                <RefreshCw className="h-3 w-3 animate-spin md:mr-1" />
-                                <span>Saving Configurations...</span>
-                              </>
-                            ) : (
-                              <>
-                                <Upload className="h-3.5 w-3.5" />
-                                <span>Upload & Synchronize Guidelines</span>
-                              </>
-                            )}
+                          <div>
+                            <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider font-mono mb-1.5">Or provide source text</label>
+                            <textarea rows={6} placeholder="Paste extracted text from the official NDPA or GAID source. Do not enter guessed legal provisions." value={regFileContent} onChange={(e) => setRegFileContent(e.target.value)} disabled={!!regSourceFile} className="w-full text-xs px-3.5 py-3 rounded-xl border border-slate-200 font-mono leading-relaxed" />
+                          </div>
+                          <button type="submit" disabled={isSavingReg} className="bg-emerald-600 hover:bg-emerald-550 text-slate-950 text-xs font-bold px-6 py-3 rounded-xl shadow transition disabled:opacity-50 cursor-pointer uppercase tracking-wider flex items-center space-x-1.5">
+                            {isSavingReg ? <><RefreshCw className="h-3 w-3 animate-spin md:mr-1" /><span>Saving Pending Version...</span></> : <><Upload className="h-3.5 w-3.5" /><span>Upload Version for Review</span></>}
                           </button>
                         </form>
                       </div>
 
-                      {/* Status panel of current active standard directories */}
                       <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm">
-                        <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider font-mono mb-4">Official Regulatory Templates Active</h3>
-                        
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider font-mono mb-4">Active Regulatory Benchmarks</h3>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           {regulationsData?.metadata && Object.keys(regulationsData.metadata).map((key) => {
                             const meta = regulationsData.metadata[key];
-                            const title = key === "edo_digital" ? "Edo State Digital Policy" : key === "ndpa_2023" ? "NDPA 2023" : "NDPR 2019";
                             return (
                               <div key={key} className="p-4 bg-slate-50 rounded-2xl border border-slate-150 space-y-1">
-                                <span className={`text-[9px] uppercase font-extrabold font-mono px-1.5 py-0.5 rounded ${
-                                  key === "edo_digital" ? "bg-purple-100 text-purple-700" :
-                                  key === "ndpa_2023" ? "bg-blue-100 text-blue-700" :
-                                  "bg-teal-100 text-teal-700"
-                                }`}>
-                                  {key.toUpperCase()}
-                                </span>
-                                <h4 className="font-bold text-slate-950 text-xs pt-1">{title}</h4>
-                                <p className="text-[10px] text-slate-500 truncate">{meta.filename}</p>
+                                <span className="text-[9px] uppercase font-extrabold font-mono px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">{key.toUpperCase()}</span>
+                                <h4 className="font-bold text-slate-950 text-xs pt-1">{meta.instrumentName || key}</h4>
+                                <p className="text-[10px] text-slate-500 truncate">{meta.filename || "No active source version"}</p>
                                 <div className="pt-2 text-[9px] text-slate-400 flex justify-between uppercase font-mono">
-                                  <span>{meta.clauseCount} clauses listed</span>
-                                  <span>{meta.uploadedAt.split(" (")[0]}</span>
+                                  <span>{meta.versionLabel || "Not configured"}</span><span>{meta.status}</span>
                                 </div>
                               </div>
                             );
                           })}
                         </div>
                       </div>
+
+                      <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+                        <div>
+                          <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider font-mono">Retained Source Versions</h3>
+                          <p className="text-[10px] text-slate-500 mt-1">Versions remain pending until source review, checklist revision, checklist approval and explicit activation are completed.</p>
+                        </div>
+                        {(regulationsData?.versions || []).length === 0 ? <p className="text-xs text-slate-500">No regulatory source versions have been uploaded.</p> : (
+                          <div className="space-y-3">
+                            {(regulationsData?.versions || []).map((source: any) => {
+                              const related = (regulationsData?.checklist_versions || []).filter((item: any) => item.source_version_id === source.id);
+                              const proposal = related.find((item: any) => item.status === "proposed");
+                              const approvedChecklist = related.some((item: any) => item.status === "approved");
+                              return (
+                                <div key={source.id} className="border border-slate-200 rounded-xl p-4 space-y-3">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                      <p className="text-xs font-bold text-slate-900">{source.instrument_key.toUpperCase()} · {source.version_label}</p>
+                                      <p className="text-[10px] text-slate-500">{source.original_filename} · {source.extracted_character_count} extracted characters</p>
+                                    </div>
+                                    <span className="text-[9px] uppercase font-bold px-2 py-1 rounded bg-slate-100 text-slate-700">{source.status}</span>
+                                  </div>
+                                  <div className="flex flex-wrap gap-2">
+                                    {source.status === "pending_review" && <button type="button" onClick={() => reviewRegulatorySource(source.id)} className="text-[10px] font-bold px-3 py-2 rounded-lg bg-blue-50 text-blue-700 border border-blue-200">Approve Source</button>}
+                                    {proposal && <button type="button" onClick={() => { setSelectedChecklistId(proposal.id); setRegChecklistDraft(JSON.stringify(proposal.proposal, null, 2)); }} className="text-[10px] font-bold px-3 py-2 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">Load Checklist Proposal #{proposal.id}</button>}
+                                    {proposal?.generated_by === "admin_reviewed" && <button type="button" onClick={() => reviewRegulatoryChecklist(proposal.id)} className="text-[10px] font-bold px-3 py-2 rounded-lg bg-blue-50 text-blue-700 border border-blue-200">Approve Checklist</button>}
+                                    {source.status === "approved" && approvedChecklist && <button type="button" onClick={() => activateRegulatorySource(source.id)} className="text-[10px] font-bold px-3 py-2 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">Activate Approved Versions</button>}
+                                  </div>
+                                  {related.map((item: any) => <p key={item.id} className="text-[10px] text-slate-500">Checklist #{item.id}: {item.status} · {item.generated_by}</p>)}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                        {selectedChecklistId && (
+                          <div className="border-t border-slate-200 pt-4 space-y-3">
+                            <h4 className="text-xs font-bold text-slate-900">Review and revise checklist proposal #{selectedChecklistId}</h4>
+                            <p className="text-[10px] text-slate-500">Replace text-diff segments with assessment criteria. Each criterion needs a verified source reference, policy type, risk level and weight. Do not guess statutory references.</p>
+                            <textarea rows={10} value={regChecklistDraft} onChange={(e) => setRegChecklistDraft(e.target.value)} className="w-full text-[10px] font-mono px-3 py-3 rounded-xl border border-slate-200" />
+                            <div className="flex flex-wrap gap-2">
+                              <button type="button" onClick={reviseRegulatoryChecklist} className="text-[10px] font-bold px-4 py-2.5 rounded-lg bg-slate-900 text-white">Save Reviewed Criteria</button>
+                              <button type="button" onClick={() => { setSelectedChecklistId(null); setRegChecklistDraft("[]"); }} className="text-[10px] font-bold px-4 py-2.5 rounded-lg bg-slate-100 text-slate-700">Close Editor</button>
+                            </div>
+                            <p className="text-[10px] text-slate-400">Required JSON fields: criterion_id, title, requirement, legal_reference, policy_type, risk_level, weight. policy_type: external_privacy_policy, internal_data_protection_policy or both. risk_level: high, medium or low.</p>
+                          </div>
+                        )}
+                      </div>
+
                     </div>
                   ) : (
                     // ADMIN SUB-TAB: CORPORATE DRAFTS SANDBOX
