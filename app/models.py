@@ -111,7 +111,13 @@ class User(db.Model, UserMixin):
 
     @property
     def is_admin(self):
-        return self.role == "admin"
+        """Return whether the account has operational or platform admin access."""
+        return self.role in {"admin", "super_admin"}
+
+    @property
+    def is_super_admin(self):
+        """Return whether the account has platform-wide super administrator access."""
+        return self.role == "super_admin"
 
     @property
     def profile_organization_name(self):
