@@ -36,11 +36,17 @@ def _require_csrf():
 
 
 def _demo_logins_available():
-    """Allow demo shortcuts only from a local development server."""
+    """Allow demo shortcuts only for loopback clients in local development.
+
+    Express overwrites X-Forwarded-For with the actual socket peer address
+    before proxying, so a remote browser cannot spoof a loopback address.
+    """
+    forwarded_for = request.headers.get("X-Forwarded-For", "").split(",", 1)[0].strip()
+    client_address = forwarded_for or request.remote_addr
     return bool(
         current_app.debug
         and current_app.config.get("ENABLE_DEMO_LOGINS", False)
-        and request.remote_addr in {"127.0.0.1", "::1"}
+        and client_address in {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
     )
 
 
