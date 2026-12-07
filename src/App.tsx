@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import PaidAssessment from "./components/PaidAssessment";
 import { jsPDF } from "jspdf";
 import { 
   Shield, CheckCircle, AlertTriangle, MessageSquare, 
@@ -18,7 +19,7 @@ interface UserProfile {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<"dashboard" | "documents" | "audit" | "chat" | "flask_info" | "users_management">("dashboard");
+  const [activeTab, setActiveTab] = useState<"dashboard" | "documents" | "audit" | "chat" | "flask_info" | "users_management" | "paid_assessment">("dashboard");
   const [documents, setDocuments] = useState<any[]>([]);
   const [selectedDocId, setSelectedDocId] = useState<string>("");
   const [selectedFramework, setSelectedFramework] = useState<string>("ndpa_2023");
@@ -1007,6 +1008,14 @@ export default function App() {
               <span>File Management</span>
             </button>
 
+            <button
+              onClick={() => setActiveTab("paid_assessment")}
+              className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-xs font-semibold transition cursor-pointer ${activeTab === "paid_assessment" ? "bg-emerald-700 text-white" : "hover:bg-slate-100 text-slate-600"}`}
+            >
+              <Shield className="h-4 w-4" />
+              <span>Paid Compliance Assessment</span>
+            </button>
+
             <button 
               onClick={() => setActiveTab("audit")}
               className={`w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-xs font-semibold transition cursor-pointer ${activeTab === "audit" ? "bg-slate-900 text-white" : "hover:bg-slate-100 text-slate-600"}`}
@@ -1447,6 +1456,13 @@ export default function App() {
                   </div>
                 </div>
               )}
+            </div>
+          )}
+
+          {activeTab === "paid_assessment" && (
+            <div className="space-y-4 animate-fade-in">
+              <div><h1 className="text-xl font-extrabold text-slate-900">Paid Compliance Assessment</h1><p className="mt-1 text-xs text-slate-500">Organisation profile, separate policy evidence, Paystack checkout and NDPA 2023 / GAID 2025 assessment.</p></div>
+              <PaidAssessment csrfToken={csrfToken} isAdmin={currentUser?.role === "admin"} />
             </div>
           )}
 
