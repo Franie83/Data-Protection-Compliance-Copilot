@@ -1,0 +1,19 @@
+# Database migrations
+
+This directory contains the Flask-Migrate/Alembic environment. Migration revisions are created from the current SQLAlchemy metadata and must be reviewed before deployment.
+
+From the repository root, after installing requirements and configuring `.env`, run:
+
+```powershell
+flask --app run db migrate -m "Initial DPCC redevelopment schema"
+```
+
+Review the generated file under `migrations/versions/`. Confirm it creates the new organisation, assessment, payment, certificate, audit and regulatory-version tables, and safely alters the existing tables. Pay particular attention to the nullable `analyses.document_id` change and new foreign keys.
+
+For an existing database, take a verified backup before applying any migration. Do not use `stamp` to bypass migration checks. Apply the reviewed migration with:
+
+```powershell
+flask --app run db upgrade
+```
+
+For a new empty database, the same reviewed migration can create the complete schema. Never run migrations automatically during WSGI application import or normal application startup.
