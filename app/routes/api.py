@@ -159,6 +159,9 @@ def api_demo_login():
 
     data = request.get_json(silent=True)
     role = data.get("role") if isinstance(data, dict) else None
+    if not isinstance(role, str):
+        return jsonify({"error": "Choose a supported demo role."}), 400
+
     demo_accounts = {
         "admin": {
             "email": "quick-admin@dpcc.test",
