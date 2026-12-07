@@ -105,6 +105,7 @@ export default function PaidAssessment({ csrfToken, isAdmin }: Props) {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(organization),
       });
+      await refreshWorkspace();
       setMessage({ type: "success", text: "Organisation profile saved." });
     } catch (error: any) {
       setMessage({ type: "error", text: error.message });
