@@ -1,122 +1,439 @@
-from datetime import datetime
-from flask_login import UserMixin
-from werkzeug.security import generate_password_hash, check_password_hash
-from app import db
 import json
+from datetime import datetime
+
+from flask_login import UserMixin
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from app import db
+
+
+def _json_load(value, fallback):
+    if not value:
+        return fallback
+    try:
+        return json.loads(value)
+    except (TypeError, ValueError):
+        return fallback
+
+
+class Organization(db.Model):
+    """An organisation whose data protection compliance is assessed."""
+
+    __tablename__ = "organizations"
+
+    id = db.Column(db.Integer, primary_key=True)
+    legal_name = db.Column(db.String(255), nullable=False, index=True)
+    registration_number = db.Column(db.String(100), nullable=True, index=True)
+    industry = db.Column(db.String(150), nullable=True)
+    website = db.Column(db.String(255), nullable=True)
+    country = db.Column(db.String(100), nullable=False, default="Nigeria")
+    state = db.Column(db.String(100), nullable=True)
+    address = db.Column(db.Text, nullable=True)
+    contact_email = db.Column(db.String(255), nullable=True)
+    contact_phone = db.Column(db.String(50), nullable=True)
+    processing_activities = db.Column(db.Text, nullable=True)
+    profile_data = db.Column(db.Text, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = db.Column(
+        db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+    )
+
+    users = db.relationship("User", back_populates="organization", lazy=True)
+    documents = db.relationship("Document", back_populates="organization", lazy=True)
+    assessments = db.relationship("ComplianceAssessment", back_populates="organization", lazy=True)
+
+    @property
+    def profile(self):
+        return _json_load(self.profile_data, {})
+
+    def set_profile(self, value):
+        self.profile_data = json.dumps(value or {})
+
 
 class User(db.Model, UserMixin):
-    """System accounts for company privacy officers or administration teams."""
-    __tablename__ = 'users'
-    
+    """System accounts for organisation users and platform administrators."""
+
+    __tablename__ = "users"
+
     id = db.Column(db.Integer, primary_key=True)
     email = db.Column(db.String(150), unique=True, nullable=False, index=True)
     password_hash = db.Column(db.String(256), nullable=False)
     full_name = db.Column(db.String(100), nullable=False)
     organization_name = db.Column(db.String(100), nullable=True)
-    role = db.Column(db.String(20), default='user', nullable=False)  # 'admin' or 'user'
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True
+    )
+    role = db.Column(db.String(20), default="user", nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
-    
-    # Relationships
-    documents = db.relationship('Document', backref='owner', lazy=True, cascade="all, delete-orphan")
-    analyses = db.relationship('Analysis', backref='user', lazy=True, cascade="all, delete-orphan")
-    conversations = db.relationship('Conversation', backref='user', lazy=True, cascade="all, delete-orphan")
+
+    organization = db.relationship("Organization", back_populates="users")
+    documents = db.relationship(
+        "Document", backref="owner", lazy=True, cascade="all, delete-orphan"
+    )
+    analyses = db.relationship(
+        "Analysis", backref="user", lazy=True, cascade="all, delete-orphan"
+    )
+    conversations = db.relationship(
+        "Conversation", backref="user", lazy=True, cascade="all, delete-orphan"
+    )
+    initiated_payments = db.relationship("PaymentTransaction", back_populates="user", lazy=True)
+    audit_events = db.relationship("AuditEvent", back_populates="actor", lazy=True)
 
     def set_password(self, password):
-        """Hashes the user-specified password securely."""
         self.password_hash = generate_password_hash(password)
 
     def check_password(self, password):
-        """Verifies supplied credentials against the database hash."""
         return check_password_hash(self.password_hash, password)
 
     @property
     def is_admin(self):
-        """Checks if the account holds administrator keys."""
-        return self.role == 'admin'
+        return self.role == "admin"
+
+    @property
+    def profile_organization_name(self):
+        return self.organization.legal_name if self.organization else self.organization_name
 
 
 class Document(db.Model):
-    """Ingested asset files representing either internal policies or raw government regulations."""
-    __tablename__ = 'documents'
-    
+    """Uploaded organisation policy or retained regulatory source document."""
+
+    __tablename__ = "documents"
+
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=True) # None for global/admin regulations
+    user_id = db.Column(
+        db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=True
+    )
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True,
+        index=True
+    )
     filename = db.Column(db.String(255), nullable=False)
     filepath = db.Column(db.String(512), nullable=False)
-    filetype = db.Column(db.String(50), nullable=False, default='policy')  # 'policy' (user upload) or 'regulation' (admin system doc)
-    framework = db.Column(db.String(50), nullable=True)  # 'edo_digital', 'ndpa_2023', 'ndpr_2019'
+    filetype = db.Column(db.String(50), nullable=False, default="policy")
+    policy_type = db.Column(db.String(40), nullable=True, index=True)
+    framework = db.Column(db.String(50), nullable=True)
     parsed_text = db.Column(db.Text, nullable=True)
-    status = db.Column(db.String(50), default='pending')  # 'pending', 'processed', 'failed'
+    content_sha256 = db.Column(db.String(64), nullable=True, index=True)
+    status = db.Column(db.String(50), default="pending")
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
-    
-    # Relationship links
-    analyses = db.relationship('Analysis', backref='document', lazy=True, cascade="all, delete-orphan")
+
+    organization = db.relationship("Organization", back_populates="documents")
+    analyses = db.relationship(
+        "Analysis", backref="document", lazy=True, cascade="all, delete-orphan"
+    )
+    external_policy_evidence = db.relationship(
+        "AssessmentPolicyEvidence", back_populates="document", lazy=True
+    )
+
+    @property
+    def is_policy(self):
+        return self.filetype == "policy" and self.policy_type in {
+            "external_privacy_policy", "internal_data_protection_policy"
+        }
 
 
 class Analysis(db.Model):
-    """Structured compliance review audit results compared against local rules."""
-    __tablename__ = 'analyses'
-    
+    """Legacy report record retained while the new assessment workflow is introduced."""
+
+    __tablename__ = "analyses"
+
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
-    document_id = db.Column(db.Integer, db.ForeignKey('documents.id', ondelete='CASCADE'), nullable=False)
-    framework = db.Column(db.String(50), nullable=False)  # 'edo_digital', 'ndpa_2023', 'ndpr_2019'
-    status = db.Column(db.String(50), default='pending')  # 'pending', 'completed', 'failed'
-    overall_score = db.Column(db.Integer, default=0)       # 0% to 100% compliance estimate
-    
-    # Detailed findings stored as structured metadata string
-    report_data = db.Column(db.Text, nullable=True) 
+    user_id = db.Column(
+        db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    # Nullable so a future migrated legacy analysis can represent a no-policy assessment.
+    document_id = db.Column(
+        db.Integer, db.ForeignKey("documents.id", ondelete="SET NULL"), nullable=True
+    )
+    framework = db.Column(db.String(50), nullable=False)
+    status = db.Column(db.String(50), default="pending")
+    overall_score = db.Column(db.Integer, default=0)
+    report_data = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
     @property
     def report_json(self):
-        """Helper to safely parse local serialized findings into JSON array list format."""
-        if not self.report_data:
-            return []
-        try:
-            return json.loads(self.report_data)
-        except Exception:
-            return []
+        return _json_load(self.report_data, [])
 
     def set_report_json(self, data_list):
-        """Serializes lists of findings constraints blocks into raw text strings."""
         self.report_data = json.dumps(data_list)
 
 
 class Conversation(db.Model):
     """Dedicated interactive context instances keeping compliance conversations bounded."""
-    __tablename__ = 'conversations'
-    
+
+    __tablename__ = "conversations"
+
     id = db.Column(db.Integer, primary_key=True)
-    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
+    user_id = db.Column(
+        db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
     topic = db.Column(db.String(200), nullable=False, default="Policy Q&As")
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
-    
-    # Relationships
-    messages = db.relationship('ChatMessage', backref='conversation', lazy=True, cascade="all, delete-orphan")
+
+    messages = db.relationship(
+        "ChatMessage", backref="conversation", lazy=True, cascade="all, delete-orphan"
+    )
 
 
 class ChatMessage(db.Model):
     """Messages exchanged during automated policy gap consultation reviews."""
-    __tablename__ = 'chat_messages'
-    
+
+    __tablename__ = "chat_messages"
+
     id = db.Column(db.Integer, primary_key=True)
-    conversation_id = db.Column(db.Integer, db.ForeignKey('conversations.id', ondelete='CASCADE'), nullable=False)
-    sender = db.Column(db.String(20), nullable=False)  # 'user' or 'assistant'
+    conversation_id = db.Column(
+        db.Integer, db.ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False
+    )
+    sender = db.Column(db.String(20), nullable=False)
     text = db.Column(db.Text, nullable=False)
-    citations_data = db.Column(db.Text, nullable=True) # Serialized citations
+    citations_data = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
     @property
     def citations(self):
-        """Parses active document context and citation items."""
-        if not self.citations_data:
-            return []
-        try:
-            return json.loads(self.citations_data)
-        except Exception:
-            return []
+        return _json_load(self.citations_data, [])
 
     def set_citations(self, citations_list):
-        """Stores reference regulations source identifiers as serialized list arrays."""
         self.citations_data = json.dumps(citations_list)
+
+
+class RegulatorySourceVersion(db.Model):
+    """Immutable uploaded version of an NDPA or GAID regulatory source."""
+
+    __tablename__ = "regulatory_source_versions"
+    __table_args__ = (
+        db.UniqueConstraint("instrument_key", "version_label", name="uq_reg_source_instrument_version"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    instrument_key = db.Column(db.String(40), nullable=False, index=True)
+    version_label = db.Column(db.String(80), nullable=False)
+    original_filename = db.Column(db.String(255), nullable=False)
+    storage_key = db.Column(db.String(700), nullable=False)
+    sha256 = db.Column(db.String(64), nullable=False, index=True)
+    source_url = db.Column(db.String(1000), nullable=True)
+    extracted_text = db.Column(db.Text, nullable=True)
+    status = db.Column(db.String(30), nullable=False, default="uploaded", index=True)
+    uploaded_by_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
+    reviewed_by_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
+    review_notes = db.Column(db.Text, nullable=True)
+    uploaded_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    reviewed_at = db.Column(db.DateTime, nullable=True)
+    activated_at = db.Column(db.DateTime, nullable=True)
+
+    uploaded_by = db.relationship("User", foreign_keys=[uploaded_by_id])
+    reviewed_by = db.relationship("User", foreign_keys=[reviewed_by_id])
+    checklist_versions = db.relationship(
+        "RegulatoryChecklistVersion", back_populates="source_version", lazy=True
+    )
+
+
+class RegulatoryChecklistVersion(db.Model):
+    """AI-proposed or admin-approved immutable checklist snapshot."""
+
+    __tablename__ = "regulatory_checklist_versions"
+    __table_args__ = (
+        db.UniqueConstraint("source_version_id", "version_label", name="uq_checklist_source_version"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    source_version_id = db.Column(
+        db.Integer, db.ForeignKey("regulatory_source_versions.id"), nullable=False
+    )
+    version_label = db.Column(db.String(80), nullable=False)
+    checklist_data = db.Column(db.Text, nullable=False)
+    change_summary = db.Column(db.Text, nullable=True)
+    status = db.Column(db.String(30), nullable=False, default="proposed", index=True)
+    generated_by = db.Column(db.String(30), nullable=False, default="system")
+    approved_by_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
+    approved_at = db.Column(db.DateTime, nullable=True)
+    activated_at = db.Column(db.DateTime, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    source_version = db.relationship("RegulatorySourceVersion", back_populates="checklist_versions")
+    approved_by = db.relationship("User", foreign_keys=[approved_by_id])
+
+    @property
+    def checklist(self):
+        return _json_load(self.checklist_data, [])
+
+    def set_checklist(self, value):
+        self.checklist_data = json.dumps(value or [])
+
+
+class ComplianceAssessment(db.Model):
+    """Paid or otherwise authorised organisation assessment with frozen source snapshots."""
+
+    __tablename__ = "compliance_assessments"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id"), nullable=False, index=True
+    )
+    requested_by_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    payment_id = db.Column(db.Integer, db.ForeignKey("payment_transactions.id"), nullable=True)
+    ndpa_source_version_id = db.Column(
+        db.Integer, db.ForeignKey("regulatory_source_versions.id"), nullable=True
+    )
+    gaid_source_version_id = db.Column(
+        db.Integer, db.ForeignKey("regulatory_source_versions.id"), nullable=True
+    )
+    checklist_version_id = db.Column(
+        db.Integer, db.ForeignKey("regulatory_checklist_versions.id"), nullable=True
+    )
+    status = db.Column(db.String(30), nullable=False, default="draft", index=True)
+    overall_score = db.Column(db.Numeric(5, 2), nullable=True)
+    external_policy_score = db.Column(db.Numeric(5, 2), nullable=False, default=0)
+    internal_policy_score = db.Column(db.Numeric(5, 2), nullable=False, default=0)
+    risk_level = db.Column(db.String(20), nullable=True)
+    assessment_snapshot = db.Column(db.Text, nullable=True)
+    report_storage_key = db.Column(db.String(700), nullable=True)
+    completed_at = db.Column(db.DateTime, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    organization = db.relationship("Organization", back_populates="assessments")
+    requested_by = db.relationship("User", foreign_keys=[requested_by_id])
+    payment = db.relationship("PaymentTransaction", foreign_keys=[payment_id])
+    ndpa_source_version = db.relationship(
+        "RegulatorySourceVersion", foreign_keys=[ndpa_source_version_id]
+    )
+    gaid_source_version = db.relationship(
+        "RegulatorySourceVersion", foreign_keys=[gaid_source_version_id]
+    )
+    checklist_version = db.relationship("RegulatoryChecklistVersion")
+    policy_evidence = db.relationship(
+        "AssessmentPolicyEvidence", back_populates="assessment", lazy=True,
+        cascade="all, delete-orphan"
+    )
+    certificate = db.relationship(
+        "ComplianceCertificate", back_populates="assessment", uselist=False
+    )
+
+    @property
+    def snapshot(self):
+        return _json_load(self.assessment_snapshot, {})
+
+    def set_snapshot(self, value):
+        self.assessment_snapshot = json.dumps(value or {})
+
+
+class AssessmentPolicyEvidence(db.Model):
+    """Evidence and result for one of the two separately assessed policy types."""
+
+    __tablename__ = "assessment_policy_evidence"
+    __table_args__ = (
+        db.UniqueConstraint("assessment_id", "policy_type", name="uq_assessment_policy_type"),
+    )
+
+    id = db.Column(db.Integer, primary_key=True)
+    assessment_id = db.Column(
+        db.Integer, db.ForeignKey("compliance_assessments.id", ondelete="CASCADE"),
+        nullable=False
+    )
+    document_id = db.Column(
+        db.Integer, db.ForeignKey("documents.id", ondelete="SET NULL"), nullable=True
+    )
+    policy_type = db.Column(db.String(40), nullable=False)
+    is_missing = db.Column(db.Boolean, nullable=False, default=True)
+    score = db.Column(db.Numeric(5, 2), nullable=False, default=0)
+    findings_data = db.Column(db.Text, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    assessment = db.relationship("ComplianceAssessment", back_populates="policy_evidence")
+    document = db.relationship("Document", back_populates="external_policy_evidence")
+
+    @property
+    def findings(self):
+        return _json_load(self.findings_data, [])
+
+    def set_findings(self, value):
+        self.findings_data = json.dumps(value or [])
+
+
+class PaymentTransaction(db.Model):
+    """Server-verified Paystack transaction record; amounts are stored in minor units."""
+
+    __tablename__ = "payment_transactions"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id"), nullable=False, index=True
+    )
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    provider = db.Column(db.String(30), nullable=False, default="paystack")
+    reference = db.Column(db.String(120), unique=True, nullable=False, index=True)
+    amount_minor = db.Column(db.BigInteger, nullable=False)
+    currency = db.Column(db.String(3), nullable=False)
+    package_code = db.Column(db.String(80), nullable=False)
+    status = db.Column(db.String(30), nullable=False, default="initialized", index=True)
+    provider_transaction_id = db.Column(db.String(120), nullable=True)
+    verification_data = db.Column(db.Text, nullable=True)
+    paid_at = db.Column(db.DateTime, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = db.Column(
+        db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+    )
+
+    organization = db.relationship("Organization")
+    user = db.relationship("User", back_populates="initiated_payments")
+    assessment = db.relationship("ComplianceAssessment", backref="payment_transaction", uselist=False)
+
+    @property
+    def verification(self):
+        return _json_load(self.verification_data, {})
+
+    def set_verification(self, value):
+        self.verification_data = json.dumps(value or {})
+
+
+class ComplianceCertificate(db.Model):
+    """Platform-issued certificate history; not an NDPC accreditation."""
+
+    __tablename__ = "compliance_certificates"
+
+    id = db.Column(db.Integer, primary_key=True)
+    assessment_id = db.Column(
+        db.Integer, db.ForeignKey("compliance_assessments.id"), nullable=False, unique=True
+    )
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id"), nullable=False, index=True
+    )
+    certificate_number = db.Column(db.String(100), unique=True, nullable=False, index=True)
+    score_at_issue = db.Column(db.Numeric(5, 2), nullable=False)
+    status = db.Column(db.String(30), nullable=False, default="issued", index=True)
+    issued_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    expires_at = db.Column(db.DateTime, nullable=True)
+    revoked_at = db.Column(db.DateTime, nullable=True)
+    revocation_reason = db.Column(db.Text, nullable=True)
+    certificate_storage_key = db.Column(db.String(700), nullable=True)
+
+    assessment = db.relationship("ComplianceAssessment", back_populates="certificate")
+    organization = db.relationship("Organization")
+
+
+class AuditEvent(db.Model):
+    """Append-oriented audit trail for sensitive administrative and assessment actions."""
+
+    __tablename__ = "audit_events"
+
+    id = db.Column(db.Integer, primary_key=True)
+    organization_id = db.Column(
+        db.Integer, db.ForeignKey("organizations.id"), nullable=True, index=True
+    )
+    actor_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
+    event_type = db.Column(db.String(100), nullable=False, index=True)
+    entity_type = db.Column(db.String(80), nullable=True)
+    entity_id = db.Column(db.String(100), nullable=True)
+    details_data = db.Column(db.Text, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False, index=True)
+
+    actor = db.relationship("User", back_populates="audit_events")
+    organization = db.relationship("Organization")
+
+    @property
+    def details(self):
+        return _json_load(self.details_data, {})
+
+    def set_details(self, value):
+        self.details_data = json.dumps(value or {})
