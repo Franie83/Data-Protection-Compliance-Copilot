@@ -61,7 +61,9 @@ def users():
 def deactivate_user(user_id):
     """Deactivate an account without deleting its records or history."""
     _require_account_csrf()
-    target = User.query.get_or_404(user_id)
+    target = db.session.get(User, user_id)
+    if target is None:
+        abort(404)
 
     if target.id == current_user.id:
         flash("You cannot deactivate your own administrator account.", "danger")
@@ -116,7 +118,9 @@ def deactivate_user(user_id):
 def reactivate_user(user_id):
     """Reactivate an account while preserving all retained historical records."""
     _require_account_csrf()
-    target = User.query.get_or_404(user_id)
+    target = db.session.get(User, user_id)
+    if target is None:
+        abort(404)
 
     if target.is_active:
         flash("This account is already active.", "info")

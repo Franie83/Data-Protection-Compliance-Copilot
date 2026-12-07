@@ -1,6 +1,6 @@
 import os
 
-from flask import Blueprint, render_template, request, redirect, url_for, flash, current_app
+from flask import Blueprint, render_template, request, redirect, url_for, flash, current_app, abort
 from flask_login import login_required, current_user
 from werkzeug.utils import secure_filename
 
@@ -99,7 +99,9 @@ def process_file():
 @login_required
 def delete_document(doc_id):
     """Compatibility endpoint that archives evidence without deleting it."""
-    doc = Document.query.get_or_404(doc_id)
+    doc = db.session.get(Document, doc_id)
+    if doc is None:
+        abort(404)
 
     if not current_user.is_admin and doc.user_id != current_user.id:
         flash("You are unauthorized to modify this compliance asset.", "danger")
