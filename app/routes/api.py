@@ -78,6 +78,14 @@ def _admin_guard():
     return None
 
 
+def _super_admin_guard():
+    if not current_user.is_authenticated:
+        return jsonify({"error": "Authentication is required."}), 401
+    if not current_user.is_super_admin:
+        return jsonify({"error": "Super Administrator access is required."}), 403
+    return None
+
+
 def _valid_email(email):
     if not isinstance(email, str) or len(email) > 150 or any(ch.isspace() for ch in email):
         return False
@@ -163,6 +171,10 @@ def api_demo_login():
         return jsonify({"error": "Choose a supported demo role."}), 400
 
     demo_accounts = {
+        "super_admin": {
+            "email": "quick-super-admin@dpcc.test",
+            "full_name": "DPCC Quick Access Super Administrator",
+        },
         "admin": {
             "email": "quick-admin@dpcc.test",
             "full_name": "DPCC Quick Access Administrator",
@@ -414,7 +426,10 @@ def api_admin_users():
     if denied:
         return denied
 
-    users = User.query.order_by(User.created_at.desc(), User.id.desc()).all()
+    query = User.query
+    if not current_user.is_super_admin:
+        query = query.filter_by(role="user")
+    users = query.order_by(User.created_at.desc(), User.id.desc()).all()
     return jsonify({"users": [_account_payload(user) for user in users]})
 
 
@@ -444,6 +459,8 @@ def api_admin_create_user():
         return jsonify({"error": "Organization name must not exceed 100 characters."}), 400
     if role not in {"admin", "user"}:
         return jsonify({"error": "Role must be either 'admin' or 'user'."}), 400
+    if role == "admin" and not current_user.is_super_admin:
+        return jsonify({"error": "Only a Super Administrator can create Admin accounts."}), 403
     if not isinstance(password, str) or len(password) < 12:
         return jsonify({"error": "An initial password of at least 12 characters is required."}), 400
 
@@ -504,6 +521,8 @@ def api_admin_update_user(user_id):
         return jsonify({"error": "Organization name must not exceed 100 characters."}), 400
     if new_role not in {"admin", "user"}:
         return jsonify({"error": "Role must be either 'admin' or 'user'."}), 400
+    if not current_user.is_super_admin and (user.role != "user" or new_role != "user"):
+        return jsonify({"error": "Only a Super Administrator can manage Admin accounts."}), 403
 
     duplicate = User.query.filter(
         db.func.lower(User.email) == new_email,
@@ -512,13 +531,17 @@ def api_admin_update_user(user_id):
     if duplicate:
         return jsonify({"error": "Another account already uses this email address."}), 409
 
-    if user.id == current_user.id and new_role != "admin":
-        return jsonify({"error": "You cannot remove administrator access from your own account."}), 400
+    if user.id == current_user.id and new_role != user.role:
+        return jsonify({"error": "You cannot change your own account role."}), 400
 
-    if user.is_active and user.is_admin and new_role != "admin":
+    if user.is_active and user.role == "admin" and new_role != "admin":
         active_admins = User.query.filter_by(role="admin", is_active=True).count()
         if active_admins <= 1:
             return jsonify({"error": "The last active administrator cannot be demoted."}), 400
+    if user.is_active and user.role == "super_admin" and new_role != "super_admin":
+        active_super_admins = User.query.filter_by(role="super_admin", is_active=True).count()
+        if active_super_admins <= 1:
+            return jsonify({"error": "The last active Super Administrator cannot be demoted."}), 400
 
     before = {
         "email": user.email,
@@ -563,13 +586,19 @@ def api_admin_deactivate_user(user_id):
         return jsonify({"error": "User not found."}), 404
     if user.id == current_user.id:
         return jsonify({"error": "You cannot deactivate your own administrator account."}), 400
+    if user.role != "user" and not current_user.is_super_admin:
+        return jsonify({"error": "Only a Super Administrator can manage Admin accounts."}), 403
     if not user.is_active:
         return jsonify({"user": _account_payload(user), "message": "Account is already deactivated."})
 
-    if user.is_admin:
+    if user.role == "admin":
         active_admins = User.query.filter_by(role="admin", is_active=True).count()
         if active_admins <= 1:
             return jsonify({"error": "The last active administrator cannot be deactivated."}), 400
+    if user.role == "super_admin":
+        active_super_admins = User.query.filter_by(role="super_admin", is_active=True).count()
+        if active_super_admins <= 1:
+            return jsonify({"error": "The last active Super Administrator cannot be deactivated."}), 400
 
     try:
         user.deactivate()
@@ -602,6 +631,8 @@ def api_admin_reactivate_user(user_id):
     user = db.session.get(User, user_id)
     if user is None:
         return jsonify({"error": "User not found."}), 404
+    if user.role != "user" and not current_user.is_super_admin:
+        return jsonify({"error": "Only a Super Administrator can manage Admin accounts."}), 403
     if user.is_active:
         return jsonify({"user": _account_payload(user), "message": "Account is already active."})
 
