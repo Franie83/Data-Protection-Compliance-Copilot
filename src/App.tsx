@@ -1112,7 +1112,7 @@ export default function App() {
               >
                 <Users className="h-4 w-4 text-purple-600" />
                 <span className="flex items-center justify-between w-full">
-                  <span>{currentUser.role === "super_admin" ? "Manage All Accounts" : "Manage Organisation Users"}</span>
+                  <span>{currentUser.role === "super_admin" ? "Manage All Accounts" : "Manage User Accounts"}</span>
                   <span className="bg-purple-200/60 text-purple-900 text-[8px] px-1.5 py-0.5 rounded uppercase font-bold font-mono">Control</span>
                 </span>
               </button>
@@ -1881,7 +1881,7 @@ export default function App() {
                     </p>
                   </div>
                   <span className="self-start sm:self-center text-[10px] font-mono bg-purple-100 text-purple-800 border border-purple-200 rounded-lg px-2.5 py-1 font-bold uppercase tracking-wider">
-                    👑 Admin Console
+                    👑 {currentUser.role === "super_admin" ? "Super Admin Console" : "Admin Console"}
                   </span>
                 </div>
 
