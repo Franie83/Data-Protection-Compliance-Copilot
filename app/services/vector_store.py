@@ -1,5 +1,4 @@
 import os
-import shutil
 
 from langchain_chroma import Chroma
 from langchain_openai import OpenAIEmbeddings
@@ -99,9 +98,31 @@ class VectorStoreManager:
         return True
 
     def archive_document_records(self, document_id):
-        """Mark a document's vectors archived without deleting retained evidence."""
-        db = self._get_db()
-        records = db.get(where={"document_id": str(document_id)})
+        """Mark a document's vectors archived without requiring an embedding API key."""
+        persist_dir = None
+        try:
+            from flask import current_app
+
+            if current_app:
+                persist_dir = (
+                    current_app.config.get("CHROMA_PATH")
+                    or current_app.config.get("CHROMA_PERSIST_DIR")
+                )
+        except (ImportError, RuntimeError):
+            pass
+
+        if not persist_dir:
+            persist_dir = os.environ.get(
+                "CHROMA_PERSIST_DIR", "instance/chroma_db"
+            )
+
+        # Metadata-only Chroma operations do not need an embedding provider.
+        store = self._db or Chroma(
+            persist_directory=persist_dir,
+            embedding_function=None,
+        )
+        collection = store._collection
+        records = collection.get(where={"document_id": str(document_id)})
         ids = records.get("ids") or []
         if not ids:
             return True
@@ -113,7 +134,7 @@ class VectorStoreManager:
             updated["archived"] = True
             archived_metadata.append(updated)
 
-        db.update(ids=ids, metadatas=archived_metadata)
+        collection.update(ids=ids, metadatas=archived_metadata)
         return True
 
     def similarity_search(self, query, filetype=None, framework=None, top_k=4):
@@ -141,38 +162,11 @@ class VectorStoreManager:
         ]
 
     def purge_document_records(self, document_id):
-        """Legacy destructive helper; new application routes must archive instead."""
-        db = self._get_db()
-        try:
-            db.delete(where={"document_id": str(document_id)})
-            return True
-        except Exception as exc:
-            print(
-                "[VectorStoreManager] Legacy vector purge warning: "
-                f"{exc}"
-            )
-            return False
+        """Backward-compatible alias that now archives instead of deleting vectors."""
+        return self.archive_document_records(document_id)
 
     def reset_vector_store(self):
-        """Hard reset for controlled maintenance only; never use for routine archiving."""
-        persist_dir = None
-        try:
-            from flask import current_app
-
-            if current_app:
-                persist_dir = (
-                    current_app.config.get("CHROMA_PATH")
-                    or current_app.config.get("CHROMA_PERSIST_DIR")
-                )
-        except (ImportError, RuntimeError):
-            pass
-
-        if not persist_dir:
-            persist_dir = os.environ.get(
-                "CHROMA_PERSIST_DIR", "instance/chroma_db"
-            )
-
-        if os.path.exists(persist_dir):
-            shutil.rmtree(persist_dir)
-        self._db = None
-        self._embeddings = None
+        """Prevent accidental hard deletion of retained compliance evidence."""
+        raise RuntimeError(
+            "Destructive Chroma resets are disabled by the compliance retention policy."
+        )
