@@ -57,8 +57,8 @@
         <div class="lg:col-span-2">
             <div class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm min-h-[400px]">
                 <h3 class="text-md font-bold text-slate-900 mb-6 pb-3 border-b border-slate-100 flex items-center justify-between">
-                    <span>Active Regulatory statute library</span>
-                    <span class="bg-indigo-50 text-indigo-700 text-xs px-2.5 py-0.5 rounded-full font-mono font-bold">{{ regulations|length }} Statutes</span>
+                    <span>Regulatory source history</span>
+                    <span class="bg-indigo-50 text-indigo-700 text-xs px-2.5 py-0.5 rounded-full font-mono font-bold">{{ regulations|length }} Records</span>
                 </h3>
 
                 {% if regulations %}
@@ -83,18 +83,21 @@
                                 </div>
 
                                 <div class="flex items-center space-x-4 w-full sm:w-auto justify-end">
-                                    {% if reg.status == 'processed' %}
+                                    {% if reg.status == 'archived' %}
+                                        <span class="bg-slate-100 text-slate-600 border border-slate-200 text-xs px-2.5 py-0.5 rounded font-medium">Archived — retained</span>
+                                    {% elif reg.status == 'processed' %}
                                         <span class="bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs px-2.5 py-0.5 rounded font-medium">Index complete</span>
                                     {% else %}
                                         <span class="bg-amber-50 text-amber-700 border border-amber-200 text-xs px-2.5 py-0.5 rounded font-medium animate-pulse">indexing...</span>
                                     {% endif %}
 
-                                    <!-- Delete form command -->
-                                    <form action="{{ url_for('admin.delete_regulation', doc_id=reg.id) }}" method="POST" onsubmit="return confirm('Purge statutory law: warning, wiping this statute drops it from automated RAG search embeddings! Continue?')" class="m-0">
-                                        <button type="submit" class="text-rose-500 hover:text-rose-700 text-xs hover:underline font-medium transition cursor-pointer">
-                                            Archived
+                                    {% if reg.status != 'archived' %}
+                                    <form action="{{ url_for('admin.delete_regulation', doc_id=reg.id) }}" method="POST" onsubmit="return confirm('Archive this regulatory source? The original file and historical record will be retained.') " class="m-0">
+                                        <button type="submit" class="text-slate-600 hover:text-slate-900 text-xs hover:underline font-medium transition cursor-pointer">
+                                            Archive
                                         </button>
                                     </form>
+                                    {% endif %}
                                 </div>
                             </div>
                         {% endfor %}
