@@ -59,13 +59,14 @@ class Config:
 
     PAYSTACK_SECRET_KEY = os.getenv("PAYSTACK_SECRET_KEY")
     PAYSTACK_PUBLIC_KEY = os.getenv("PAYSTACK_PUBLIC_KEY")
+    # JSON map: {"package-code":{"amount_minor":12345,"currency":"NGN","description":"..."}}
+    # Prices and currency are deliberately deployment-configured, never hard-coded.
+    PAYSTACK_PACKAGES_JSON = os.getenv("PAYSTACK_PACKAGES_JSON", "")
     APP_URL = os.getenv("APP_URL", "").rstrip("/")
 
     MAX_CONTENT_LENGTH = int(os.getenv("MAX_CONTENT_LENGTH", str(32 * 1024 * 1024)))
     ALLOWED_EXTENSIONS = {"pdf", "docx", "xlsx", "xls", "csv"}
 
-    # These are the only regulatory instruments used as assessment benchmarks.
-    # Individual document versions and activation states will be stored in the DB.
     REGULATIONS = {
         "ndpa_2023": "Nigeria Data Protection Act 2023",
         "gaid_2025": "General Application and Implementation Directive 2025",

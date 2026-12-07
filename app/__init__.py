@@ -73,6 +73,7 @@ def create_app(config_name=None):
     from app.routes.api import bp as api_bp
     from app.routes.regulations import bp as regulations_bp
     from app.routes.assessments import bp as assessments_bp
+    from app.routes.payments import bp as payments_bp
 
     app.register_blueprint(main_bp)
     app.register_blueprint(auth_bp)
@@ -83,6 +84,7 @@ def create_app(config_name=None):
     app.register_blueprint(api_bp)
     app.register_blueprint(regulations_bp)
     app.register_blueprint(assessments_bp)
+    app.register_blueprint(payments_bp)
 
     @app.before_request
     def enforce_active_account():
