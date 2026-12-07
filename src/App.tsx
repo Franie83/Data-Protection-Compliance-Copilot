@@ -312,8 +312,16 @@ export default function App() {
 
   const deleteDocument = async (id: number) => {
     try {
-      await fetch(`/api/documents/${id}`, { method: "DELETE" });
-      fetchDocuments();
+      const response = await fetch(`/api/documents/${id}`, {
+        method: "DELETE",
+        headers: { "X-CSRF-Token": csrfToken },
+        credentials: "include"
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || "Unable to archive document.");
+      }
+      await fetchDocuments();
     } catch (e) {
       console.error(e);
     }
@@ -328,10 +336,14 @@ export default function App() {
     try {
       const res = await fetch("/api/documents", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrfToken
+        },
+        credentials: "include",
         body: JSON.stringify({
           filename: newFileName.endsWith(".docx") || newFileName.endsWith(".pdf") ? newFileName : `${newFileName}.docx`,
-          content: newFileContent // can be blank
+          content: newFileContent // blank policy documents are intentionally accepted
         })
       });
       if (res.ok) {
