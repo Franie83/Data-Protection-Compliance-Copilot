@@ -294,7 +294,7 @@ class ComplianceAssessment(db.Model):
 
     organization = db.relationship("Organization", back_populates="assessments")
     requested_by = db.relationship("User", foreign_keys=[requested_by_id])
-    payment = db.relationship("PaymentTransaction", foreign_keys=[payment_id])
+    payment = db.relationship("PaymentTransaction", foreign_keys=[payment_id], back_populates="assessment")
     ndpa_source_version = db.relationship(
         "RegulatorySourceVersion", foreign_keys=[ndpa_source_version_id]
     )
@@ -377,7 +377,7 @@ class PaymentTransaction(db.Model):
 
     organization = db.relationship("Organization")
     user = db.relationship("User", back_populates="initiated_payments")
-    assessment = db.relationship("ComplianceAssessment", backref="payment_transaction", uselist=False)
+    assessment = db.relationship("ComplianceAssessment", back_populates="payment", uselist=False)
 
     @property
     def verification(self):
