@@ -55,17 +55,19 @@ export default function PaidAssessment({ csrfToken, isAdmin }: Props) {
   }, [csrfToken]);
 
   const refreshWorkspace = useCallback(async () => {
-    const [orgData, docsData, packageData, historyData] = await Promise.all([
+    const [orgData, docsData, packageResult, historyData] = await Promise.all([
       request("/api/organization"),
       request("/api/documents"),
-      request("/api/payments/packages"),
+      request("/api/payments/packages").catch((error: Error) => ({ packages: [], packageError: error.message })),
       request("/api/assessments"),
     ]);
+    const packageData = packageResult || { packages: [] };
     if (orgData.organization) setOrganization({ ...emptyOrganization, ...orgData.organization });
     setDocuments(Array.isArray(docsData) ? docsData : []);
     setPackages(packageData.packages || []);
     setHistory(Array.isArray(historyData) ? historyData : []);
     if (!selectedPackage && packageData.packages?.length) setSelectedPackage(packageData.packages[0].package_code);
+    if (packageData.packageError) setMessage({ type: "info", text: packageData.packageError });
   }, [request, selectedPackage]);
 
   useEffect(() => {
