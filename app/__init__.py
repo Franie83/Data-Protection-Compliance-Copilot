@@ -1,8 +1,8 @@
 import os
 from pathlib import Path
 
-from flask import Flask, flash, redirect, request, url_for
-from flask_login import LoginManager, current_user, logout_user
+from flask import Flask, flash, redirect, request, session, url_for
+from flask_login import LoginManager, logout_user
 from flask_migrate import Migrate
 from flask_sqlalchemy import SQLAlchemy
 
@@ -79,7 +79,20 @@ def create_app(config_name=None):
     @app.before_request
     def enforce_active_account():
         """Invalidate sessions belonging to accounts deactivated elsewhere."""
-        if not current_user.is_authenticated or current_user.is_active:
+        user_id = session.get("_user_id")
+        if not user_id:
+            return None
+
+        from app.models import User
+
+        try:
+            user = db.session.get(User, int(user_id))
+        except (TypeError, ValueError):
+            return None
+
+        # Flask-Login's own request hook filters inactive users before this
+        # hook runs, so current_user cannot be used to detect this condition.
+        if user is None or user.is_active:
             return None
 
         logout_user()
