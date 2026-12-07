@@ -97,8 +97,11 @@ class User(db.Model, UserMixin):
 
     def deactivate(self):
         """Disable sign-in while preserving all account-linked records."""
-        if self.is_active:
-            self.is_active = False
+        # SQLAlchemy column defaults are applied at INSERT time, so a new
+        # unsaved User may still have is_active=None here. Always assign False
+        # explicitly to ensure pre-persistence deactivation is retained.
+        self.is_active = False
+        if self.deactivated_at is None:
             self.deactivated_at = _utcnow()
 
     def reactivate(self):
