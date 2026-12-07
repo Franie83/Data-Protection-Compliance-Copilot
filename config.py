@@ -1,54 +1,106 @@
 import os
-import pathlib
+from pathlib import Path
+
 from dotenv import load_dotenv
 
-# Load any variables declared in the local .env file
-load_dotenv()
+BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")
 
-BASE_DIR = os.path.abspath(os.path.dirname(__file__))
+
+def _database_url():
+    """Return a SQLAlchemy-compatible database URL."""
+    url = os.getenv("DATABASE_URL", "").strip()
+    if not url:
+        database_path = BASE_DIR / "instance" / "compliance.db"
+        return f"sqlite:///{database_path}"
+    if url.startswith("postgres://"):
+        return "postgresql://" + url[len("postgres://"):]
+    return url
+
+
+def _absolute_path(variable, default):
+    """Resolve configured storage paths relative to the project root."""
+    path = Path(os.getenv(variable, str(default))).expanduser()
+    if not path.is_absolute():
+        path = BASE_DIR / path
+    return str(path.resolve())
+
 
 class Config:
-    """Base flask configurations shared across all deployment environments."""
-    SECRET_KEY = os.getenv('SECRET_KEY', 'fallback-secret-key')
-    
-    # Use instance folder for database (Flask best practice)
-    INSTANCE_PATH = os.path.join(BASE_DIR, 'instance')
-    DB_PATH = os.path.join(INSTANCE_PATH, 'compliance.db')
-    SQLALCHEMY_DATABASE_URI = os.getenv('DATABASE_URL', f"sqlite:///{DB_PATH}")
+    """Shared configuration for the DPCC Flask application."""
+
+    SECRET_KEY = os.getenv("SECRET_KEY")
+    SQLALCHEMY_DATABASE_URI = _database_url()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
-    
-    OPENAI_API_KEY = os.getenv('OPENAI_API_KEY')
-    CHROMA_PATH = os.getenv('CHROMA_PERSIST_DIR', 'data/chroma_db')
-    CHROMA_PERSIST_DIR = CHROMA_PATH
-    
-    UPLOAD_FOLDER = 'uploads'
-    REGULATIONS_FOLDER = 'data/regulations'
-    MAX_CONTENT_LENGTH = 32 * 1024 * 1024
-    
+    SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
+
+    OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+    AI_PROVIDER = os.getenv("AI_PROVIDER", "auto").strip().lower()
+
+    INSTANCE_FOLDER = _absolute_path("INSTANCE_FOLDER", BASE_DIR / "instance")
+    UPLOAD_FOLDER = _absolute_path("UPLOAD_FOLDER", BASE_DIR / "uploads")
+    REGULATIONS_FOLDER = _absolute_path(
+        "REGULATIONS_FOLDER", BASE_DIR / "data" / "regulations"
+    )
+    CHROMA_PERSIST_DIR = _absolute_path(
+        "CHROMA_PERSIST_DIR", BASE_DIR / "data" / "chroma_db"
+    )
+    CHROMA_PATH = CHROMA_PERSIST_DIR
+
+    # Render local disks are not durable unless a persistent disk is configured.
+    # Production deployments should use a durable object-storage backend.
+    STORAGE_BACKEND = os.getenv("STORAGE_BACKEND", "local").strip().lower()
+    S3_BUCKET = os.getenv("S3_BUCKET")
+    S3_REGION = os.getenv("S3_REGION")
+    S3_ENDPOINT_URL = os.getenv("S3_ENDPOINT_URL")
+    S3_ACCESS_KEY_ID = os.getenv("S3_ACCESS_KEY_ID")
+    S3_SECRET_ACCESS_KEY = os.getenv("S3_SECRET_ACCESS_KEY")
+
+    PAYSTACK_SECRET_KEY = os.getenv("PAYSTACK_SECRET_KEY")
+    PAYSTACK_PUBLIC_KEY = os.getenv("PAYSTACK_PUBLIC_KEY")
+    APP_URL = os.getenv("APP_URL", "").rstrip("/")
+
+    MAX_CONTENT_LENGTH = int(os.getenv("MAX_CONTENT_LENGTH", str(32 * 1024 * 1024)))
+    ALLOWED_EXTENSIONS = {"pdf", "docx", "xlsx", "xls", "csv"}
+
+    # These are the only regulatory instruments used as assessment benchmarks.
+    # Individual document versions and activation states will be stored in the DB.
     REGULATIONS = {
-        'edo_digital_policy': 'Edo State Digital Policy',
-        'ndpa_2023': 'Nigeria Data Protection Act 2023',
-        'ndpr_2019': 'Nigeria Data Protection Regulation 2019'
+        "ndpa_2023": "Nigeria Data Protection Act 2023",
+        "gaid_2025": "General Application and Implementation Directive 2025",
     }
-    
-    ALLOWED_EXTENSIONS = {'pdf', 'docx'}
+
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = "Lax"
+    REMEMBER_COOKIE_HTTPONLY = True
+    REMEMBER_COOKIE_SAMESITE = "Lax"
+
 
 class DevelopmentConfig(Config):
     DEBUG = True
+    SECRET_KEY = Config.SECRET_KEY or "development-only-change-before-deployment"
+
 
 class ProductionConfig(Config):
     DEBUG = False
     TESTING = False
+    SESSION_COOKIE_SECURE = True
+    REMEMBER_COOKIE_SECURE = True
+    PREFERRED_URL_SCHEME = "https"
+
 
 class TestingConfig(Config):
     TESTING = True
-    DEBUG = True
+    DEBUG = False
+    SECRET_KEY = "test-only-secret"
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     WTF_CSRF_ENABLED = False
 
+
 config_by_name = {
-    'development': DevelopmentConfig,
-    'production': ProductionConfig,
-    'testing': TestingConfig,
-    'default': DevelopmentConfig
+    "development": DevelopmentConfig,
+    "production": ProductionConfig,
+    "testing": TestingConfig,
+    "default": DevelopmentConfig,
 }
