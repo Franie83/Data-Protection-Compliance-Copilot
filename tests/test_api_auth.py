@@ -189,6 +189,7 @@ class ApiAuthenticationTestCase(unittest.TestCase):
 
     def test_admin_cannot_create_or_manage_administrator_accounts(self):
         admin = self.create_account("admin@example.org", "admin")
+        another_admin = self.create_account("another-admin@example.org", "admin")
         super_admin = self.create_account("super@example.org", "super_admin")
         token = self.login_as(admin)
 
@@ -215,6 +216,20 @@ class ApiAuthenticationTestCase(unittest.TestCase):
             headers={"X-CSRF-Token": token},
         )
         self.assertEqual(update_response.status_code, 403)
+
+        update_admin_response = self.client.put(
+            f"/api/admin/users/{another_admin.id}",
+            json={"full_name": "Changed Admin"},
+            headers={"X-CSRF-Token": token},
+        )
+        self.assertEqual(update_admin_response.status_code, 403)
+
+        deactivate_admin_response = self.client.post(
+            f"/api/admin/users/{another_admin.id}/deactivate",
+            headers={"X-CSRF-Token": token},
+        )
+        self.assertEqual(deactivate_admin_response.status_code, 403)
+        self.assertTrue(another_admin.is_active)
 
         deactivate_response = self.client.post(
             f"/api/admin/users/{super_admin.id}/deactivate",
