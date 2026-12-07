@@ -457,10 +457,10 @@ def api_admin_create_user():
         return jsonify({"error": "Full name is required and must not exceed 100 characters."}), 400
     if len(organization_name) > 100:
         return jsonify({"error": "Organization name must not exceed 100 characters."}), 400
-    if role not in {"admin", "user"}:
-        return jsonify({"error": "Role must be either 'admin' or 'user'."}), 400
-    if role == "admin" and not current_user.is_super_admin:
-        return jsonify({"error": "Only a Super Administrator can create Admin accounts."}), 403
+    if role not in {"admin", "user", "super_admin"}:
+        return jsonify({"error": "Choose a supported account role."}), 400
+    if role in {"admin", "super_admin"} and not current_user.is_super_admin:
+        return jsonify({"error": "Only a Super Administrator can create administrator accounts."}), 403
     if not isinstance(password, str) or len(password) < 12:
         return jsonify({"error": "An initial password of at least 12 characters is required."}), 400
 
@@ -519,8 +519,10 @@ def api_admin_update_user(user_id):
         return jsonify({"error": "Full name is required and must not exceed 100 characters."}), 400
     if len(new_org) > 100:
         return jsonify({"error": "Organization name must not exceed 100 characters."}), 400
-    if new_role not in {"admin", "user"}:
-        return jsonify({"error": "Role must be either 'admin' or 'user'."}), 400
+    if new_role not in {"admin", "user", "super_admin"}:
+        return jsonify({"error": "Choose a supported account role."}), 400
+    if new_role in {"admin", "super_admin"} and not current_user.is_super_admin:
+        return jsonify({"error": "Only a Super Administrator can assign administrator roles."}), 403
     if not current_user.is_super_admin and (user.role != "user" or new_role != "user"):
         return jsonify({"error": "Only a Super Administrator can manage Admin accounts."}), 403
 
